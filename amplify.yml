@@ -5,8 +5,7 @@ frontend:
   phases:
     build:
       commands:
-        - rm -rf dist && mkdir -p dist
-        - cp -r index.html css js dist/
+        - mkdir -p dist && cp -r index.html css js dist/
   artifacts:
     baseDirectory: dist
     files:
