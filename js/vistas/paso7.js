@@ -1,11 +1,13 @@
-// Paso 7 — Los cuatro documentos: interna y comercial, para usados y para nuevos.
+// Paso 7 — Los documentos de la cotización: comercial (para el cliente) e interna (costos y proveedores).
+// Solo se generan con la selección confirmada y el porcentaje de ganancia escrito.
 
 import { html, useState, useEffect, Icono, Pill, Aviso, Externo, Numero, useUrlImagen } from '../ui.js';
 import * as almacen from '../almacen.js';
-import { actualizarCot, tostada } from '../estado.js';
+import { actualizarCot, tostada, irPaso } from '../estado.js';
 import { descargar } from '../plataforma.js';
-import { dinero } from '../calculo.js';
+import { dinero, seleccion, margenDefinido } from '../calculo.js';
 import { DOCUMENTOS, definirDocumento, textoCelda, generarPDF, generarXLSX, prepararExportacion } from '../exportar.js';
+import { Cerrado } from './paso6.js';
 
 // Archivos ya generados, por si la descarga necesita un segundo clic.
 const listos = new Map();
@@ -65,7 +67,7 @@ function Papel({ def }) {
 }
 
 export function Paso7({ cot, bloqueado, Pie }) {
-  const [actual, setActual] = useState('comercial-usados');
+  const [actual, setActual] = useState('comercial');
   const [ocupado, setOcupado] = useState('');
   const [, refrescar] = useState(0);
   const aj = almacen.ajustes();
@@ -75,6 +77,26 @@ export function Paso7({ cot, bloqueado, Pie }) {
     prepararExportacion('pdf').catch(() => {});
     prepararExportacion('xlsx').catch(() => {});
   }, []);
+
+  const s = seleccion(cot);
+  if (!s.confirmada) {
+    return html`<div class="pila">
+      <${Cerrado} n=${7} titulo="Documentos de la cotización" s=${s} />
+      <${Pie} />
+    </div>`;
+  }
+  if (!margenDefinido(cot)) {
+    return html`<div class="pila">
+      <section class="tarjeta cerrado">
+        <div class="cerrado-icono"><${Icono} n="porcentaje" t=${26} /></div>
+        <div class="titulo-paso" style="justify-content:center"><span>PASO 7</span><h2>Documentos de la cotización</h2></div>
+        <p><strong>Falta el porcentaje de ganancia.</strong></p>
+        <p class="tarjeta-sub" style="max-width:520px">Tu selección ya está confirmada. Escribe a mano el porcentaje de ganancia en el paso 6 y aquí aparecerán los documentos.</p>
+        <button class="btn pri" onClick=${() => irPaso(6)}><${Icono} n="flecha-izq" t=${16} />Ir a escribir la ganancia</button>
+      </section>
+      <${Pie} />
+    </div>`;
+  }
 
   const def = definirDocumento(cot, actual, aj);
   const fotosDoc = (cot.fotos || []).length + (cot.repuestos || []).filter((r) => r.imagen).length;
@@ -111,7 +133,7 @@ export function Paso7({ cot, bloqueado, Pie }) {
   return html`<div class="pila">
     <section class="tarjeta pila">
       <div class="titulo-paso"><span>PASO 7</span><h2>Documentos generados</h2></div>
-      <p class="tarjeta-sub">Cuatro documentos con el membrete de ${aj.nombre}. Los internos muestran costos reales, proveedor y margen; los comerciales muestran solo el precio final al cliente.</p>
+      <p class="tarjeta-sub">Dos documentos con el membrete de ${aj.nombre}, solo con las opciones que elegiste y confirmaste. El comercial muestra el precio final al cliente; el interno muestra costos reales, proveedor, enlace de compra y ganancia.</p>
       <div class="docs">
         ${DOCUMENTOS.map((d) => {
           const dd = definirDocumento(cot, d.id, aj);
@@ -172,10 +194,10 @@ export function Paso7({ cot, bloqueado, Pie }) {
       <div class="tarjeta-cab" style="margin-bottom:0">
         <h3 class="tarjeta-titulo">Vista previa</h3>
         <div class="segmento empuja" role="tablist" aria-label="Documento en vista previa">
-          ${DOCUMENTOS.map((d) => html`<button role="tab" aria-selected=${actual === d.id ? 'true' : 'false'} onClick=${() => setActual(d.id)}>${d.modo === 'interna' ? 'Interna' : 'Comercial'} ${d.tipo}</button>`)}
+          ${DOCUMENTOS.map((d) => html`<button role="tab" aria-selected=${actual === d.id ? 'true' : 'false'} onClick=${() => setActual(d.id)}>${d.modo === 'interna' ? 'Interna' : 'Comercial'}</button>`)}
         </div>
       </div>
-      ${!def.interna ? html`<${Aviso} tono="info" icono="info">La cotización comercial no muestra el margen ni los enlaces de compra del proveedor: esos enlaces revelarían el costo real. Están en la cotización interna.<//>` : null}
+      ${!def.interna ? html`<${Aviso} tono="info" icono="info">La cotización comercial no muestra la ganancia ni los enlaces de compra del proveedor: esos enlaces revelarían el costo real. Están en la cotización interna.<//>` : null}
       <${Papel} def=${def} />
     </section>
 

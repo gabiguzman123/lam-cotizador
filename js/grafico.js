@@ -31,8 +31,7 @@ function tramo(x, y, w, alto, redondo) {
 }
 
 /**
- * Composición del precio final: una barra apilada por cotización (usados, nuevos),
- * las dos en la misma escala para comparar.
+ * Composición del precio final: una barra apilada por fila, todas en la misma escala.
  * @param {{filas: Array<{nombre: string, repuestos: number, envios: number, extras: number, ganancia: number, total: number}>}} p
  */
 export function ComposicionPrecio({ filas, moneda = '$us' }) {
@@ -43,7 +42,7 @@ export function ComposicionPrecio({ filas, moneda = '$us' }) {
   const H = filas.length * paso + 8;
   const hayDatos = filas.some((f) => f.total > 0);
   if (!hayDatos) {
-    return html`<div class="vacio"><strong>Aún no hay precios</strong>Carga precios en el paso 5 para comparar las dos cotizaciones.</div>`;
+    return html`<div class="vacio"><strong>Aún no hay precios</strong>Elige las opciones de compra en el paso 5 para ver de qué se compone el precio.</div>`;
   }
   return html`<div class="pila" style="gap:10px">
     <div class="leyenda">
@@ -100,20 +99,20 @@ function escalaBonita(max) {
 const corto = (v) => (v >= 1000 ? `${(v / 1000).toLocaleString('en-US', { maximumFractionDigits: 1 })} mil` : v.toLocaleString('en-US', { maximumFractionDigits: 0 }));
 
 /**
- * Precio final al cliente por cotización: usados frente a nuevos.
- * @param {{datos: Array<{id: string, etiqueta: string, titulo: string, usados: number, nuevos: number}>}} p
+ * Precio final al cliente de cada cotización confirmada, con su ganancia.
+ * @param {{datos: Array<{id: string, etiqueta: string, titulo: string, total: number, ganancia: number}>}} p
  */
-export function UsadosVsNuevos({ datos, moneda = '$us', onElegir }) {
+export function PrecioPorCotizacion({ datos, moneda = '$us', onElegir }) {
   const globo = useGlobo();
-  const validos = datos.filter((d) => d.usados > 0 || d.nuevos > 0);
+  const validos = datos.filter((d) => d.total > 0);
   if (!validos.length) {
-    return html`<div class="vacio"><strong>Sin precios todavía</strong>Aquí verás cuánto cuesta cada cotización con repuestos usados y con nuevos.</div>`;
+    return html`<div class="vacio"><strong>Sin cotizaciones confirmadas</strong>Aquí verás el precio final de cada cotización cuando confirmes las opciones elegidas y escribas la ganancia.</div>`;
   }
-  const { tope, marcas } = escalaBonita(Math.max(...validos.flatMap((d) => [d.usados, d.nuevos])));
+  const { tope, marcas } = escalaBonita(Math.max(...validos.map((d) => d.total)));
   const W = 640, H = 250, izq = 54, der = 12, arriba = 14, abajo = 34;
   const ancho = W - izq - der, alto = H - arriba - abajo;
   const banda = ancho / validos.length;
-  const barra = Math.min(34, (banda - 22) / 2);
+  const barra = Math.min(44, banda - 22);
   const y = (v) => arriba + alto - (v / tope) * alto;
   const cima = (x, v) => {
     const h = (v / tope) * alto;
@@ -121,26 +120,20 @@ export function UsadosVsNuevos({ datos, moneda = '$us', onElegir }) {
     const r = Math.min(4, barra / 2, h);
     return `M${x},${arriba + alto}v${-(h - r)}a${r},${r} 0 0 1 ${r},${-r}h${barra - 2 * r}a${r},${r} 0 0 1 ${r},${r}v${h - r}z`;
   };
-  const etiquetar = validos.length <= 4;
+  const etiquetar = validos.length <= 5;
   return html`<div class="pila" style="gap:10px">
-    <div class="leyenda">
-      <span><i style="background:var(--serie-1)"></i>Usados originales</span>
-      <span><i style="background:var(--serie-2)"></i>Nuevos originales</span>
-    </div>
-    <svg class="grafico" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="Precio final al cliente por cotización, usados frente a nuevos">
+    <svg class="grafico" viewBox=${`0 0 ${W} ${H}`} role="img" aria-label="Precio final al cliente de cada cotización confirmada">
       ${marcas.map((m) => html`<g>
         <line class="guia" x1=${izq} x2=${W - der} y1=${y(m)} y2=${y(m)} />
         <text class="num" x=${izq - 8} y=${y(m) + 4} text-anchor="end">${corto(m)}</text>
       </g>`)}
       ${validos.map((d, i) => {
         const cx = izq + banda * i + banda / 2;
-        const x1 = cx - barra - 1, x2 = cx + 1;
-        const hover = (serie, v) => (e) => globo.mostrar(e, d.titulo, [`${serie}: ${dinero(v, moneda)}`, d.etiqueta]);
+        const x = cx - barra / 2;
         return html`<g style=${onElegir ? 'cursor:pointer' : ''} onClick=${() => onElegir && onElegir(d.id)}>
-          ${d.usados > 0 ? html`<path d=${cima(x1, d.usados)} fill="var(--serie-1)" onMouseMove=${hover('Usados', d.usados)} onMouseLeave=${globo.ocultar} />` : null}
-          ${d.nuevos > 0 ? html`<path d=${cima(x2, d.nuevos)} fill="var(--serie-2)" onMouseMove=${hover('Nuevos', d.nuevos)} onMouseLeave=${globo.ocultar} />` : null}
-          ${etiquetar && d.usados > 0 ? html`<text class="valor num" x=${x1 + barra / 2} y=${y(d.usados) - 5} text-anchor="middle">${corto(d.usados)}</text>` : null}
-          ${etiquetar && d.nuevos > 0 ? html`<text class="valor num" x=${x2 + barra / 2} y=${y(d.nuevos) - 5} text-anchor="middle">${corto(d.nuevos)}</text>` : null}
+          <path d=${cima(x, d.total)} fill="var(--serie-1)"
+            onMouseMove=${(e) => globo.mostrar(e, d.titulo, [`Precio final: ${dinero(d.total, moneda)}`, `Ganancia: ${dinero(d.ganancia, moneda)}`, d.etiqueta])} onMouseLeave=${globo.ocultar} />
+          ${etiquetar ? html`<text class="valor num" x=${cx} y=${y(d.total) - 5} text-anchor="middle">${corto(d.total)}</text>` : null}
           <text x=${cx} y=${H - 12} text-anchor="middle">${d.etiqueta}</text>
         </g>`;
       })}
@@ -150,8 +143,8 @@ export function UsadosVsNuevos({ datos, moneda = '$us', onElegir }) {
       <summary>Ver los datos en tabla</summary>
       <div class="tabla-caja" style="margin-top:8px">
         <table class="tabla">
-          <thead><tr><th>Cotización</th><th>Unidad</th><th class="der">Usados</th><th class="der">Nuevos</th></tr></thead>
-          <tbody>${validos.map((d) => html`<tr><td class="mono">${d.etiqueta}</td><td>${d.titulo}</td><td class="der num">${d.usados ? dinero(d.usados, moneda) : '—'}</td><td class="der num">${d.nuevos ? dinero(d.nuevos, moneda) : '—'}</td></tr>`)}</tbody>
+          <thead><tr><th>Cotización</th><th>Unidad</th><th class="der">Precio final</th><th class="der">Ganancia</th></tr></thead>
+          <tbody>${validos.map((d) => html`<tr><td class="mono">${d.etiqueta}</td><td>${d.titulo}</td><td class="der num">${dinero(d.total, moneda)}</td><td class="der num">${dinero(d.ganancia, moneda)}</td></tr>`)}</tbody>
         </table>
       </div>
     </details>

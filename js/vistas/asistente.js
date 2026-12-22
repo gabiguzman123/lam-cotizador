@@ -20,12 +20,12 @@ export const CATEGORIAS_FOTO = [
 ];
 const MAX_FOTOS = 30;
 
-function PiePaso({ siguiente = 'Siguiente', bloqueo = '' }) {
+function PiePaso({ siguiente = 'Siguiente', bloqueo = '', cerrado = false }) {
   const n = ui.paso;
   return html`<div class="pie-paso">
     ${n > 1 ? html`<button class="btn" onClick=${() => irPaso(n - 1)}><${Icono} n="flecha-izq" t=${16} />Anterior</button>` : null}
     ${bloqueo ? html`<span class="tenue" style="font-size:12px">${bloqueo}</span>` : null}
-    ${n < 7 ? html`<button class="btn pri empuja" onClick=${() => irPaso(n + 1)}>${siguiente}<${Icono} n="flecha-der" t=${16} /></button>` : null}
+    ${n < 7 ? html`<button class="btn pri empuja" disabled=${cerrado} onClick=${() => irPaso(n + 1)}>${siguiente}<${Icono} n="flecha-der" t=${16} /></button>` : null}
   </div>`;
 }
 

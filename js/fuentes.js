@@ -36,7 +36,7 @@ const EBAY_CATEGORIA = { auto: 6028, camioneta: 6028, moto: 10063, camion: 18464
  * @property {string} nombre
  * @property {string} dominio
  * @property {string} url
- * @property {'catalogo'|'usados'|'nuevos'|'vin'} clase
+ * @property {'catalogo'|'nuevos'|'vin'} clase
  * @property {string[]} tipos
  * @property {string[]} marcas  Vacío = todas las marcas.
  * @property {string} [pn]      Patrón de búsqueda por número de parte, con {PN}.
@@ -94,24 +94,6 @@ export const FUENTES = [
   { id: 'cat-excelerator', nombre: 'Excelerator (Freightliner · Western Star)', dominio: 'excelerator.com', url: 'https://excelerator.com/', clase: 'catalogo', tipos: ['camion'], marcas: ['Freightliner', 'Western Star'], verificado: false, login: true, nota: 'Portal de partes de Daimler Truck; requiere cuenta gestionada por un concesionario.' },
   { id: 'cat-repairlink', nombre: 'RepairLink', dominio: 'repairlinkshop.com', url: 'https://www.repairlinkshop.com/', clase: 'catalogo', tipos: ['camion', 'auto', 'camioneta'], marcas: [], verificado: true, login: true, nota: 'Portal para talleres y flotas: ubica partes OEM y las pide al concesionario. Requiere cuenta.' },
 
-  // ───────── Usados originales ─────────
-  { id: 'ebay-usados', nombre: 'eBay Motors · usados', dominio: 'ebay.com', url: 'https://www.ebay.com/b/-/6028', clase: 'usados', tipos: TODOS, marcas: [], pn: 'ebay', verificado: false, precio: true, nota: 'Filtra por usado, envío gratis, ubicación en EE.UU. y ordena por precio más envío. Revisa el número de parte en la foto de la etiqueta.' },
-  { id: 'carpart', nombre: 'Car-Part.com', dominio: 'car-part.com', url: 'https://www.car-part.com/', clase: 'usados', tipos: AUTOS, marcas: [], verificado: false, precio: true, nota: 'Red de desarmaderos. No busca por código OEM: se elige año, modelo y pieza. El envío lo cotiza cada desarmadero; la calidad usa los grados A, B y C.' },
-  { id: 'lkq', nombre: 'LKQ Online', dominio: 'lkqonline.com', url: 'https://www.lkqonline.com', clase: 'usados', tipos: AUTOS, marcas: [], verificado: false, precio: true, nota: 'Mayor reciclador de EE.UU. Búsqueda por año, marca, modelo y pieza.' },
-  { id: 'hollander', nombre: 'HollanderParts', dominio: 'hollanderparts.com', url: 'https://www.hollanderparts.com/', clase: 'usados', tipos: AUTOS, marcas: [], verificado: false, precio: true, nota: 'Inventario de recicladores con intercambio Hollander; búsqueda por vehículo o VIN.' },
-  { id: 'recyclers', nombre: 'Recyclers.Net', dominio: 'recyclers.net', url: 'https://www.recyclers.net/', clase: 'usados', tipos: AUTOS, marcas: [], verificado: false, nota: 'Servicio de localización: el desarmadero responde con precio y envío.' },
-  { id: 'row52', nombre: 'Row52 · Pick-n-Pull', dominio: 'row52.com', url: 'https://row52.com/Search', clase: 'usados', tipos: AUTOS, marcas: [], verificado: false, nota: 'Lista vehículos completos en patios de autoservicio; sirve para ubicar donantes.' },
-  { id: 'htp', nombre: 'HeavyTruckParts.net', dominio: 'heavytruckparts.net', url: 'https://www.heavytruckparts.net/search.php', clase: 'usados', tipos: ['camion'], marcas: [], pn: 'https://www.heavytruckparts.net/search/Any/Any/Any?keywords={PN}', verificado: true, precio: true, nota: 'Inventario de desarmaderos de camiones; muestra el número OEM en cada aviso.' },
-  { id: 'tpi', nombre: 'TruckPartsInventory', dominio: 'truckpartsinventory.com', url: 'https://truckpartsinventory.com/parts', clase: 'usados', tipos: ['camion'], marcas: [], pn: 'https://truckpartsinventory.com/parts?s={PN}', verificado: false, nota: 'Buscador de partes de camión usadas por palabra clave.' },
-  { id: 'truckpaper', nombre: 'TruckPaper · partes', dominio: 'truckpaper.com', url: 'https://www.truckpaper.com/parts/search/used', clase: 'usados', tipos: ['camion'], marcas: [], verificado: false, precio: true, nota: 'Avisos de partes por fabricante y modelo; mezcla nuevas, usadas y reconstruidas.' },
-  { id: 'vanderhaags', nombre: "Vander Haag's", dominio: 'vanderhaags.com', url: 'https://www.vanderhaags.com', clase: 'usados', tipos: ['camion', 'maquinaria'], marcas: [], verificado: false, precio: true, nota: 'Partes de camión pesado nuevas, usadas y reconstruidas con envío nacional.' },
-  { id: 'machinerytrader', nombre: 'MachineryTrader · partes', dominio: 'machinerytrader.com', url: 'https://www.machinerytrader.com/parts/search/used', clase: 'usados', tipos: ['maquinaria'], marcas: [], verificado: false, precio: true, nota: 'Partes y máquinas en desarme por fabricante y modelo.' },
-  { id: 'yellowiron', nombre: 'YellowIronParts.net', dominio: 'yellowironparts.net', url: 'https://yellowironparts.net/', clase: 'usados', tipos: ['maquinaria'], marcas: [], verificado: false, nota: 'Partes usadas de maquinaria de construcción por marca, modelo y categoría.' },
-  { id: 'hrparts', nombre: 'H&R Construction Parts', dominio: 'hrparts.com', url: 'https://www.hrparts.com/used-construction-equipment-parts', clase: 'usados', tipos: ['maquinaria'], marcas: [], verificado: false, nota: 'Desarmadero de Buffalo, NY: Caterpillar, Komatsu, John Deere, Volvo. Cotiza por pedido.' },
-  { id: 'allstates', nombre: 'All States Ag Parts', dominio: 'tractorpartsasap.com', url: 'https://www.tractorpartsasap.com/', clase: 'usados', tipos: ['maquinaria'], marcas: [], pn: 'https://www.tractorpartsasap.com/catalogsearch/result/?q={PN}', verificado: false, precio: true, nota: 'Partes agrícolas nuevas, usadas y remanufacturadas.' },
-  { id: 'conequip', nombre: 'ConEquip Parts', dominio: 'conequip.com', url: 'https://conequip.com', clase: 'usados', tipos: ['maquinaria'], marcas: [], verificado: false, nota: 'Intermediario que consulta varios desarmaderos; trabaja por cotización.' },
-  { id: 'cyclerecyclers', nombre: 'CycleRecyclers.Net', dominio: 'cyclerecyclers.net', url: 'https://www.cyclerecyclers.net/', clase: 'usados', tipos: ['moto'], marcas: [], verificado: false, nota: 'Localizador de partes de moto y ATV en desarmaderos de EE.UU. y Canadá.' },
-  { id: 'mrmotorcycle', nombre: 'Mr. Motorcycle Recycler DFW', dominio: 'mrmotorcycledfw.com', url: 'https://mrmotorcycledfw.com/parts/browse', clase: 'usados', tipos: ['moto'], marcas: [], verificado: false, nota: 'Desarmadero de motos en Fort Worth, TX, con inventario filtrable por marca y año.' },
 
   // ───────── Nuevos originales: tiendas oficiales de marca ─────────
   { id: 'n-toyota', nombre: 'Toyota Parts (oficial)', dominio: 'autoparts.toyota.com', url: 'https://autoparts.toyota.com/', clase: 'nuevos', tipos: AUTOS, marcas: ['Toyota', 'Scion'], pn: 'https://autoparts.toyota.com/search?search_query={PN}', verificado: true, precio: true, oficial: true, nota: 'Tienda oficial; vende a través de concesionarios Toyota.' },
@@ -203,7 +185,7 @@ function coincideMarca(fuente, marca) {
  * Fuentes aplicables a una unidad, de más a menos útiles: primero las de su marca,
  * luego las verificadas, luego las generales.
  * @param {{tipo?: string, marca?: string}} unidad
- * @param {'catalogo'|'usados'|'nuevos'|'vin'} [clase]
+ * @param {'catalogo'|'nuevos'|'vin'} [clase]
  * @returns {Fuente[]}
  */
 export function fuentesPara(unidad = {}, clase) {
@@ -234,11 +216,12 @@ export function formatearPN(pn, forma) {
   }
 }
 
-function enlaceEbay({ consulta, tipo, condicion, envioGratis }) {
+/** Búsqueda en eBay Motors limitada a artículos nuevos ubicados en EE.UU., del más barato al más caro. */
+function enlaceEbay({ consulta, tipo, envioGratis }) {
   const p = new URLSearchParams();
   p.set('_nkw', consulta);
   p.set('_sacat', String(EBAY_CATEGORIA[tipo] || 6028));
-  p.set('LH_ItemCondition', condicion === 'nuevo' ? '1000' : '3000');
+  p.set('LH_ItemCondition', '1000');
   if (envioGratis) p.set('LH_FS', '1');
   p.set('LH_PrefLoc', '1');
   p.set('_sop', '15');
@@ -254,10 +237,10 @@ export function consultaPieza(rep, unidad = {}) {
 }
 
 /**
- * Enlaces de búsqueda listos para abrir para un repuesto.
+ * Enlaces de búsqueda de repuestos NUEVOS listos para abrir, para un repuesto.
  * @returns {Array<{id: string, nombre: string, url: string, nota: string, verificado: boolean}>}
  */
-export function enlacesRepuesto(rep, unidad = {}, tipoCot = 'usados') {
+export function enlacesRepuesto(rep, unidad = {}) {
   const tipo = unidad.tipo || 'auto';
   const pn = String(rep.oem || '').trim();
   const texto = consultaPieza(rep, unidad);
@@ -268,26 +251,22 @@ export function enlacesRepuesto(rep, unidad = {}, tipoCot = 'usados') {
     if (url && !salida.some((s) => s.url === url)) salida.push({ id, nombre, url, nota, verificado });
   };
 
-  if (tipoCot === 'usados') {
-    agregar('ebay-fs', 'eBay · usado con envío gratis', enlaceEbay({ consulta, tipo, envioGratis: true }), 'Usados en EE.UU. con envío gratis, del más barato al más caro.');
-    agregar('ebay-todos', 'eBay · todos los usados', enlaceEbay({ consulta, tipo, envioGratis: false }), 'Usados en EE.UU. ordenados por precio más envío.');
-    if (pn && texto) agregar('ebay-nombre', 'eBay · por nombre', enlaceEbay({ consulta: texto, tipo, envioGratis: false }), 'Por año, modelo y nombre de la pieza, por si el aviso no trae el código.');
-  } else {
-    agregar('ebay-nuevo', 'eBay · nuevo', enlaceEbay({ consulta, tipo, condicion: 'nuevo', envioGratis: false }), 'Nuevos en EE.UU.; confirma que el vendedor sea un concesionario.');
-  }
-
-  for (const f of fuentesPara(unidad, tipoCot)) {
+  for (const f of fuentesPara(unidad, 'nuevos')) {
     if (f.pn === 'ebay') continue;
     if (f.pn && pn) {
       agregar(f.id, f.nombre, f.pn.replace('{PN}', encodeURIComponent(formatearPN(pn, f.forma))), f.nota, f.verificado);
-    } else if (!f.pn && (f.id === 'carpart' || f.id === 'lkq' || f.oficial)) {
+    } else if (!f.pn && f.oficial) {
       agregar(f.id, f.nombre, f.url, f.nota, false);
     }
-    if (salida.length >= 8) break;
+    if (salida.length >= 4) break;
   }
 
+  agregar('ebay-nuevo', 'eBay · nuevos', enlaceEbay({ consulta, tipo, envioGratis: false }), 'Nuevos en EE.UU., del más barato al más caro. Confirma que sea original.');
+  agregar('ebay-nuevo-fs', 'eBay · nuevos con envío gratis', enlaceEbay({ consulta, tipo, envioGratis: true }), 'Nuevos en EE.UU. con envío gratis.');
+  agregar('amazon', 'Amazon', `https://www.amazon.com/s?k=${encodeURIComponent(consulta)}&i=automotive`, 'Nuevos; revisa si es original o alterno y quién lo vende.');
   const frase = pn ? `"${pn}"` : texto;
-  agregar('google', 'Google', google(`${frase} ${tipoCot === 'usados' ? 'used OEM' : 'genuine OEM'}`), 'Búsqueda abierta por si aparece otro proveedor.');
+  agregar('google-compras', 'Google Shopping', `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(`${frase} new genuine OEM`)}`, 'Compara tiendas con precio y foto.');
+  agregar('google', 'Google', google(`${frase} new genuine OEM`), 'Búsqueda abierta por si aparece otro proveedor.');
   return salida;
 }
 
@@ -310,7 +289,6 @@ export function enlacesUnidad(unidad = {}, vin = '') {
 
 export const CLASES_FUENTE = [
   { id: 'catalogo', nombre: 'Catálogos y diagramas', nota: 'Para identificar el código OEM correcto (paso 4).' },
-  { id: 'usados', nombre: 'Usados originales', nota: 'Cotización N.º 1: desarmaderos y mercados de usados.' },
-  { id: 'nuevos', nombre: 'Nuevos originales', nota: 'Cotización N.º 2: tiendas oficiales y concesionarios.' },
+  { id: 'nuevos', nombre: 'Repuestos nuevos', nota: 'Tiendas oficiales, concesionarios y minoristas donde se buscan las opciones de compra (paso 5).' },
   { id: 'vin', nombre: 'Decodificación de VIN', nota: 'Para confirmar las características de fábrica (paso 2).' },
 ];

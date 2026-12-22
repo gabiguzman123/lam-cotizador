@@ -2,7 +2,7 @@
 
 import * as almacen from './almacen.js';
 import { idCorto } from './plataforma.js';
-import { resumen } from './calculo.js';
+import { resumen, seleccion, margenDefinido, cotizacionLista, TIPO } from './calculo.js';
 import { useReducer, useEffect } from './ui.js';
 
 export const VISTAS = ['panel', 'cotizaciones', 'cotizacion', 'proveedores', 'ajustes'];
@@ -95,7 +95,7 @@ export function irA(vista) {
 export function abrirCotizacion(id, paso) {
   const cot = almacen.cotizacion(id);
   if (!cot) { tostada('Esa cotización ya no existe.', 'mal'); return; }
-  ui.cot = structuredClone(cot);
+  ui.cot = ponerAlDia(structuredClone(cot));
   ui.paso = paso || cot.paso || 1;
   try { sessionStorage.setItem('lam.abierta', id); } catch { /* sin memoria de sesión */ }
   irA('cotizacion');
@@ -106,6 +106,32 @@ const extrasBase = () => [
   { id: idCorto('x'), concepto: 'Impuestos', monto: 0, conMargen: false },
   { id: idCorto('x'), concepto: 'Otros costos', monto: 0, conMargen: false },
 ];
+
+/** Deja una línea sin opción elegida (conserva las opciones encontradas). */
+export function quitarEleccion(linea) {
+  Object.assign(linea, { precio: null, envio: null, proveedor: '', plataforma: '', url: '', condicion: '', disponibilidad: '', imagenUrl: '', verificado: false, origen: '', elegida: null });
+}
+
+/**
+ * Pone al día una cotización guardada con una versión anterior, cuando había dos cotizaciones
+ * (usados y nuevos), la ganancia venía puesta y la primera oferta se elegía sola.
+ * Ahora elegir cada opción y escribir la ganancia son decisiones de la persona.
+ */
+export function ponerAlDia(cot) {
+  cot.cotizaciones = cot.cotizaciones || {};
+  let q = cot.cotizaciones[TIPO];
+  if (!q) q = cot.cotizaciones[TIPO] = { margen: null, extras: extrasBase(), lineas: {}, busqueda: { fecha: null, fuentes: [], avisos: [] } };
+  q.lineas = q.lineas || {};
+  q.extras = q.extras || [];
+  if (q.confirmada === undefined) {
+    q.confirmada = null;
+    q.margen = null;
+    for (const l of Object.values(q.lineas)) {
+      if (l && l.origen === 'ia' && !l.verificado && !l.elegida) quitarEleccion(l);
+    }
+  }
+  return cot;
+}
 
 export function cotizacionVacia() {
   const aj = almacen.ajustes();
@@ -125,9 +151,10 @@ export function cotizacionVacia() {
     investigacion: { estado: 'pendiente', profundidad: 'profunda', fecha: null, resumen: '', fuentes: [], avisos: [], pendientes: [], webSearch: null, llamadas: 0 },
     repuestos: [],
     danosOcultos: [],
+    // Una sola cotización, de repuestos nuevos. El porcentaje de ganancia empieza vacío:
+    // se escribe a mano después de confirmar la selección de opciones.
     cotizaciones: {
-      usados: { margen: aj.margenUsados, extras: extrasBase(), lineas: {}, busqueda: { fecha: null, fuentes: [], avisos: [] } },
-      nuevos: { margen: aj.margenNuevos, extras: extrasBase(), lineas: {}, busqueda: { fecha: null, fuentes: [], avisos: [] } },
+      [TIPO]: { margen: null, extras: extrasBase(), lineas: {}, busqueda: { fecha: null, fuentes: [], avisos: [] }, confirmada: null },
     },
     doc: { validezDias: aj.validezDias, notas: '', incluirFotos: true },
   };
@@ -150,8 +177,10 @@ export function duplicarCotizacion(id) {
   // Las fotos pertenecen a la original: la copia empieza sin ellas para no compartir archivos.
   copia.fotos = [];
   for (const r of copia.repuestos || []) delete r.imagen;
-  for (const t of ['usados', 'nuevos']) {
-    for (const l of Object.values((copia.cotizaciones[t] || {}).lineas || {})) delete l.imagen;
+  for (const q of Object.values(copia.cotizaciones || {})) {
+    for (const l of Object.values((q && q.lineas) || {})) delete l.imagen;
+    // Los precios de la copia hay que volver a revisarlos: la selección queda sin confirmar.
+    if (q) q.confirmada = null;
   }
   almacen.guardarCotizacion(copia, { ya: true });
   tostada(`Se creó la copia ${copia.numero} (sin fotos).`);
@@ -186,7 +215,7 @@ function reconciliar() {
   const remota = almacen.cotizacion(ui.cot.id);
   if (!remota) return;
   if (almacen.hayCambiosPendientes(ui.cot.id)) return;
-  if (String(remota.actualizada || '') > String(ui.cot.actualizada || '')) ui.cot = structuredClone(remota);
+  if (String(remota.actualizada || '') > String(ui.cot.actualizada || '')) ui.cot = ponerAlDia(structuredClone(remota));
 }
 
 // ------------------------------------------------------------------ derivados
@@ -200,13 +229,7 @@ export const ETAPAS = [
 
 export function etapaDe(cot) {
   const tieneRepuestos = (cot.repuestos || []).some((r) => r.incluir !== false);
-  if (tieneRepuestos) {
-    const listo = ['usados', 'nuevos'].some((t) => {
-      const r = resumen(cot, t);
-      return r.items > 0 && r.sinPrecio === 0;
-    });
-    return listo ? 'documentos' : 'cotizacion';
-  }
+  if (tieneRepuestos) return cotizacionLista(cot) ? 'documentos' : 'cotizacion';
   if ((cot.fotos || []).length || (cot.descripcionDanos || '').trim() || (cot.vin && cot.vin.valor)) return 'identificacion';
   return 'registro';
 }
@@ -215,16 +238,16 @@ export function etapaDe(cot) {
 export function progreso(cot) {
   const u = cot.unidad || {};
   const incluidos = (cot.repuestos || []).filter((r) => r.incluir !== false);
-  const ru = resumen(cot, 'usados');
-  const rn = resumen(cot, 'nuevos');
-  const conPrecio = ru.conPrecio + rn.conPrecio;
+  const r = resumen(cot);
+  const s = seleccion(cot);
+  const conMargen = margenDefinido(cot);
   return [
     { n: 1, titulo: 'Unidad', hecho: !!(u.marca && u.modelo && u.anio), nota: u.marca ? `${u.marca} ${u.modelo || ''}`.trim() : 'Tipo, marca y año' },
     { n: 2, titulo: 'VIN', hecho: !!(cot.vin && cot.vin.valor && cot.vin.decod && cot.vin.decod.valido), nota: cot.vin && cot.vin.valor ? cot.vin.valor : 'Número de serie' },
     { n: 3, titulo: 'Fotos', hecho: (cot.fotos || []).length > 0, nota: `${(cot.fotos || []).length} foto${(cot.fotos || []).length === 1 ? '' : 's'}` },
     { n: 4, titulo: 'Identificación', hecho: incluidos.length > 0, nota: incluidos.length ? `${incluidos.length} repuesto${incluidos.length === 1 ? '' : 's'}` : 'Repuestos y códigos OEM' },
-    { n: 5, titulo: 'Búsqueda', hecho: incluidos.length > 0 && (ru.sinPrecio === 0 || rn.sinPrecio === 0), nota: conPrecio ? `${conPrecio} precio${conPrecio === 1 ? '' : 's'}` : 'Usados y nuevos' },
-    { n: 6, titulo: 'Márgenes', hecho: conPrecio > 0 && (ru.ganancia > 0 || rn.ganancia > 0), nota: `${ru.margen} % · ${rn.margen} %` },
+    { n: 5, titulo: 'Opciones', hecho: s.confirmada, nota: s.confirmada ? 'Selección confirmada' : s.elegidos ? `${s.elegidos} de ${s.dentro} elegidos` : 'Elegir y confirmar' },
+    { n: 6, titulo: 'Ganancia', hecho: s.confirmada && conMargen, nota: conMargen ? `${r.margen} %` : 'Porcentaje a mano' },
     { n: 7, titulo: 'Documentos', hecho: false, nota: 'PDF y Excel' },
   ];
 }

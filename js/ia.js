@@ -6,7 +6,9 @@
 //      el código original en diagramas y catálogos publicados.
 //   3. Revisión de completitud: qué falta para dejar la unidad operativa.
 //   4. Verificación cruzada: segunda fuente para lo que quedó sin confirmar.
-// Paso 5 — búsqueda de ofertas en EE. UU. (usados y nuevos) por lotes de piezas.
+// Paso 5 — búsqueda de opciones de compra de repuestos NUEVOS en EE. UU., por lotes de piezas:
+//   al menos tres opciones por repuesto, cada una con tienda, precio, envío, enlace y foto si la hay.
+//   Aquí no se elige nada: la persona elige una opción por repuesto y confirma su selección.
 //
 // Dentro de Claude cada llamada usa la cuenta de quien mira la página. Fuera de Claude usa
 // el proveedor que la persona conectó con su propia clave (ver conexion.js).
@@ -274,7 +276,7 @@ function agregarFuentes(destino, nuevas) {
 }
 
 /** Una consulta a Claude. Devuelve texto y fuentes web citadas. */
-async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar, alEsperar } = {}) {
+async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar, alEsperar, fotosWeb } = {}) {
   const opts = {};
   if (signal) opts.signal = signal;
   if (forzar) opts.cache = false;
@@ -283,10 +285,11 @@ async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar, al
   if (web && cap.webSearch) opts.webSearch = true;
   if (cap.propia) opts.json = true; // todas las consultas piden un objeto JSON
   if (cap.propia && alEsperar) opts.alEsperar = alEsperar;
+  if (cap.propia && fotosWeb && opts.webSearch) opts.webImages = true; // fotos junto con los resultados, si el proveedor las da
   const r = await cap.sample(prompt, opts);
   const fuentes = [];
   agregarFuentes(fuentes, (r && r.sources) || []);
-  return { texto: (r && r.text) || '', truncado: !!(r && r.truncated), fuentes };
+  return { texto: (r && r.text) || '', truncado: !!(r && r.truncated), fuentes, imagenes: (r && Array.isArray(r.images) && r.images) || [] };
 }
 
 const REFUERZO = `
@@ -473,22 +476,28 @@ Responde solo con un objeto JSON, sin texto alrededor:
 Valores permitidos: compatibilidad = confirmada | probable | por_verificar.`;
 }
 
-function promptOfertas(cot, piezas, tipo, conWeb) {
-  const lista = piezas.map((p) => ({ id: p.id, nombre_en: p.nombreEn, nombre_es: p.nombreEs, oem: p.oem, oem_alternos: p.oemAlt || [], lado: p.lado, cantidad: p.cant }));
-  const usados = tipo === 'usados';
-  const cabecera = usados
-    ? `Busca ofertas vigentes de repuestos USADOS ORIGINALES (OEM de desarme, no genéricos) de vendedores ubicados en Estados Unidos.
-PRIORIDADES, EN ESTE ORDEN: 1) envío gratis dentro de EE. UU., 2) menor precio total (precio + envío), 3) buen estado y compatibilidad confirmada con la unidad.
-DÓNDE BUSCAR: ${pistaFuentes(cot, 'usados')} y otros desarmaderos con venta en línea.
-VERIFICA en cada oferta: que el número OEM coincida (o esté en la lista de compatibilidad), el lado, el estado declarado (usado, grado A/B/C, daños), y si el envío es gratis.`
-    : `Busca ofertas vigentes de repuestos NUEVOS ORIGINALES (genuinos de fábrica, no genéricos ni reacondicionados) de distribuidores autorizados y dealers oficiales en Estados Unidos.
-PRIORIDADES: 1) dealer o distribuidor autorizado de la marca, 2) disponibilidad confirmada, 3) menor precio total. Compara el precio de lista (MSRP) con el precio con descuento del dealer.
-DÓNDE BUSCAR: ${pistaFuentes(cot, 'nuevos')} y tiendas en línea de dealers oficiales.
-VERIFICA en cada oferta: que el número OEM coincida exactamente o sea su supersesión, la disponibilidad (en stock, por pedido, descontinuado) y el costo de envío.`;
+export const MIN_OPCIONES = 3;   // opciones de compra que se buscan, como mínimo, por repuesto
+const MAX_OPCIONES = 5;
+
+function promptOfertas(cot, piezas, conWeb, { ampliar = false, conocidas = {} } = {}) {
+  const lista = piezas.map((p) => ({
+    id: p.id, nombre_en: p.nombreEn, nombre_es: p.nombreEs, oem: p.oem, oem_alternos: p.oemAlt || [], lado: p.lado, cantidad: p.cant,
+    ...(ampliar && (conocidas[p.id] || []).length ? { ya_encontradas: conocidas[p.id] } : {}),
+  }));
   return `Eres comprador de repuestos para una importadora. ${conWeb ? 'Usa la búsqueda web.' : 'No tienes búsqueda web en esta consulta: no puedes dar precios vigentes; devuelve listas de ofertas vacías.'}
 
-${cabecera}
+Busca opciones de compra vigentes de repuestos NUEVOS, en tiendas y vendedores ubicados en Estados Unidos. La importadora va a comparar las opciones de cada repuesto y elegir una, así que necesita varias y bien descritas.
 
+SOLO NUEVOS. Nunca incluyas repuestos usados, de desarme (used, pre-owned, salvage, recycled), reacondicionados (refurbished, remanufactured), de exhibición (open box) ni "para repuesto". Si una publicación no deja claro que la pieza es nueva, descártala.
+
+QUÉ BUSCAR, EN ESTE ORDEN
+1) Original nuevo (genuino de fábrica, OEM) con el número de parte exacto o su supersesión: tienda oficial de la marca, concesionarios con tienda en línea y minoristas de piezas genuinas.
+2) Si no reúnes ${MIN_OPCIONES} opciones originales, completa con equivalentes NUEVOS de marca reconocida (con certificación CAPA o NSF cuando exista), marcados con "tipo":"alterno".
+
+DÓNDE BUSCAR: ${pistaFuentes(cot, 'nuevos')}, eBay (solo artículos en condición "New"), Amazon y otras tiendas de repuestos nuevos.
+${ampliar ? `
+AMPLÍA LA BÚSQUEDA: una búsqueda anterior dejó estos repuestos con menos de ${MIN_OPCIONES} opciones. Prueba con el nombre de la pieza más el año y el modelo, con los números alternos y en tiendas distintas de las de "ya_encontradas". No repitas esas publicaciones.
+` : ''}
 UNIDAD
 ${descripcionUnidad(cot, { paraWeb: true })}
 
@@ -496,14 +505,18 @@ REPUESTOS
 ${JSON.stringify(lista)}
 
 REGLAS
-- Hasta 4 ofertas por repuesto, las mejores según las prioridades.
-- Solo ofertas que aparezcan en los resultados de la búsqueda. Copia el precio como figura, en dólares. Si el resultado no muestra precio, usa null y dilo en "nota".
-- "url" debe ser la dirección https exacta del resultado (la publicación o la página del producto). No armes direcciones.
-- "envio_usd": 0 si es gratis, null si hay que cotizarlo.
-- Si no encuentras ofertas para un repuesto, devuelve "ofertas": [] y explica en "nota" qué se buscó.
+- Entrega al menos ${MIN_OPCIONES} opciones por repuesto y hasta ${MAX_OPCIONES}, cada una de una tienda o vendedor distinto, de menor a mayor costo total (precio + envío).
+- Solo publicaciones que aparezcan en los resultados de la búsqueda. Copia el precio como figura, en dólares. Si el resultado no muestra precio, usa null y dilo en "nota".
+- "tienda" es el sitio donde se compra (eBay, Amazon, Kia Parts Now…). "vendedor" es el vendedor dentro de ese sitio; si no se ve, deja "". No escribas frases como "no especificado".
+- "envio_usd": costo de envío dentro de EE. UU.; 0 si es gratis; null si el sitio lo calcula al pagar.
+- "url": dirección https exacta de la publicación o de la página del producto, tal como aparece en el resultado. No armes direcciones.
+- "imagen_url": dirección https directa de la foto del producto, solo si la viste en el resultado o en la página. Si no la viste, deja "". No inventes direcciones de imágenes.
+- Si de verdad no existen ${MIN_OPCIONES} opciones nuevas, devuelve las que haya y explica en "nota" qué se buscó.
 
 Responde solo con un objeto JSON, sin texto alrededor:
-{"repuestos":[{"id":"igual al recibido","nota":"","ofertas":[{"plataforma":"eBay","vendedor":"nombre del vendedor o dealer","titulo":"título de la publicación","precio_usd":120.5,"precio_lista_usd":null,"envio_usd":0,"envio_gratis":true,"condicion":"${usados ? 'usado, grado A' : 'nuevo original'}","compatibilidad":"qué confirma que le queda","disponibilidad":"${usados ? '1 disponible' : 'en stock'}","url":"https://...","nota":""}]}]}`;
+{"repuestos":[{"id":"igual al recibido","nota":"","ofertas":[{"tienda":"Kia Parts Now","vendedor":"","titulo":"título de la publicación","tipo":"original","marca":"marca de la pieza","numero_parte":"número que muestra la publicación","precio_usd":120.5,"precio_lista_usd":null,"envio_usd":0,"envio_gratis":true,"condicion":"nuevo original","compatibilidad":"qué confirma que le queda","disponibilidad":"en stock","url":"https://...","imagen_url":"","nota":""}]}]}
+
+Valores permitidos: tipo = original | alterno.`;
 }
 
 // ------------------------------------------------------------------ normalización
@@ -845,34 +858,90 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
 
 // ------------------------------------------------------------------ paso 5
 
-function nuevaOferta(o, tipo) {
+const SIN_DATO = /^(n\/?a|s\/?d|no (especificad|indicad|disponible|visible|aplica|se (ve|indica|muestra|especifica))|sin (dato|informaci|especificar)|desconocid|unknown|not (specified|available|shown|listed)|none|null|-+)/i;
+const dato = (v, max) => { const t = txt(v, max); return SIN_DATO.test(t) ? '' : t; };
+
+// Señales de que una publicación no es de un repuesto nuevo.
+const USADO = /\b(usad[oa]s?|used|pre[- ]?owned|second[- ]?hand|salvage|recycled|desarme|refurbished|reacondicionad[oa]s?|remanufactur\w*|open[- ]?box|for parts|para repuestos?|grado [abc]|grade [abc])\b/i;
+const esUsada = (o) => USADO.test(`${o.condicion || ''} ${o.titulo || ''}`) && !/\b(not|no es|never|nunca) (used|usad[oa])\b/i.test(`${o.condicion || ''} ${o.titulo || ''}`);
+
+/** Los enlaces de Gemini pasan por un redireccionador de Google: sirven para abrir, no para identificar la tienda. */
+export const esPaseDeGoogle = (u) => /^https:\/\/vertexaisearch\.cloud\.google\.com\//i.test(String(u || ''));
+
+/** Dirección de una foto: https, y que no sea la propia página ni un redireccionador. */
+function urlFoto(u, pagina) {
+  const x = urlSegura(u);
+  if (!x || x === pagina || esPaseDeGoogle(x) || x.length > 600) return '';
+  return x;
+}
+
+const RASTREO = /^(utm_|gclid|gbraid|wbraid|fbclid|msclkid|srsltid|mc_|_ga|igshid|ref$|ref_|source$|campaign)/i;
+/** Clave para saber si dos direcciones son la misma página, sin los parámetros de seguimiento. */
+function clavePagina(u) {
+  try {
+    const x = new URL(u);
+    const ruta = x.pathname.replace(/\/+$/, '');
+    const propia = ruta.split('/').filter(Boolean).some((t) => t.length >= 8 || /\d{5,}/.test(t));
+    // Sin una ruta que identifique al producto, cuentan los parámetros, menos los de seguimiento.
+    const resto = propia ? '' : [...x.searchParams].filter(([k]) => !RASTREO.test(k)).map(([k, v]) => `${k}=${v}`).sort().join('&');
+    return `${x.hostname.replace(/^www\./, '').toLowerCase()}${ruta.toLowerCase()}${resto ? `?${resto}` : ''}`;
+  } catch {
+    return '';
+  }
+}
+
+function nuevaOferta(o) {
   const precio = numero(o.precio_usd);
   let envio = numero(o.envio_usd);
   const gratis = o.envio_gratis === true || envio === 0;
   if (gratis) envio = 0;
+  const alterno = /altern|aftermarket|equivalent|gen[eé]ric|no original|non[- ]?oem/i.test(`${o.tipo || ''}`);
+  const url = urlSegura(o.url);
   return {
     id: idCorto('of'),
-    plataforma: txt(o.plataforma, 60),
-    vendedor: txt(o.vendedor, 80),
+    plataforma: dato(o.tienda || o.plataforma, 60),
+    vendedor: dato(o.vendedor, 80),
     titulo: txt(o.titulo, 160),
+    tipo: alterno ? 'alterno' : 'original',
+    marca: dato(o.marca, 40),
+    numeroParte: dato(o.numero_parte, 40),
     precio: precio !== null && precio > 0 ? precio : null,
     precioLista: numero(o.precio_lista_usd),
     envio,
     envioGratis: gratis,
-    condicion: txt(o.condicion, 80) || (tipo === 'usados' ? 'usado' : 'nuevo original'),
-    compat: txt(o.compatibilidad, 200),
-    disponibilidad: txt(o.disponibilidad, 80),
-    url: urlSegura(o.url),
-    nota: txt(o.nota, 200),
+    condicion: dato(o.condicion, 80) || (alterno ? 'nuevo alterno' : 'nuevo original'),
+    compat: dato(o.compatibilidad, 200),
+    disponibilidad: dato(o.disponibilidad, 80),
+    url,
+    imagen: urlFoto(o.imagen_url || o.imagen, url),
+    nota: dato(o.nota, 200),
     visto: new Date().toISOString(),
   };
 }
 
+const conPrecio = (lista) => (lista || []).filter((o) => o.precio !== null).length;
+
+/** Une dos listas de ofertas sin repetir la misma publicación ni la misma tienda al mismo precio. */
+function unirOfertas(previas, nuevas) {
+  const salida = [...(previas || [])];
+  const clave = (o) => (o.url ? clavePagina(o.url) : '') || `${(o.plataforma || '').toLowerCase()}|${(o.vendedor || '').toLowerCase()}|${o.precio}`;
+  const vistas = new Set(salida.map(clave));
+  for (const o of nuevas || []) {
+    const k = clave(o);
+    if (vistas.has(k)) continue;
+    vistas.add(k);
+    salida.push(o);
+  }
+  return salida;
+}
+
 /**
- * Busca ofertas en EE. UU. para un conjunto de repuestos.
+ * Busca opciones de compra de repuestos nuevos en EE. UU. para un conjunto de repuestos.
+ * Si un repuesto queda con menos de MIN_OPCIONES, se hace una segunda búsqueda más amplia.
+ * Cada grupo terminado se informa con `emitir({ tipo: 'progreso', cambios })`.
  * @returns {Promise<{porRepuesto: Object<string, {ofertas: Array, nota: string}>, fuentes: Array, avisos: string[]}>}
  */
-export async function buscarOfertas({ cot, tipo, repuestos, cap, emitir = () => {}, signal, forzar = false }) {
+export async function buscarOfertas({ cot, repuestos, cap, emitir = () => {}, signal, forzar = false }) {
   const fuentes = [];
   const avisos = [];
   const porRepuesto = {};
@@ -880,9 +949,10 @@ export async function buscarOfertas({ cot, tipo, repuestos, cap, emitir = () => 
     avisos.push('Esta vista no ofrece búsqueda web, así que no se pueden traer precios vigentes. Usa los enlaces de cada repuesto y carga el precio a mano.');
     return { porRepuesto, fuentes, avisos, llamadas: 0 };
   }
-  const grupos = trocear(repuestos, 3);
   let hechos = 0;
+  let total = 0;
   let llamadas = 0;
+  let usadas = 0;
   const log = (msg) => emitir({ tipo: 'log', msg });
   const alEsperar = (seg) => log(avisoEspera(cap, seg));
   const consulta = async (prompt, opts) => {
@@ -891,26 +961,58 @@ export async function buscarOfertas({ cot, tipo, repuestos, cap, emitir = () => 
     agregarFuentes(fuentes, r.fuentes);
     return r;
   };
-  emitir({ tipo: 'progreso', hechos, total: grupos.length });
-  await enParalelo(grupos, 2, async (grupo) => {
-    const nombres = grupo.map((p) => p.nombreEs).join(', ');
-    log(`${tipo === 'usados' ? 'Usados' : 'Nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
-    try {
-      const { j, parcial } = await consultarJson(consulta, promptOfertas(cot, grupo, tipo, cap.webSearch), { web: true, nivel: 'default' }, { claves: ['repuestos'], log, que: `Ofertas (${nombres})` });
-      if (parcial) avisos.push(`La respuesta de ofertas para ${nombres} ${AVISO_CORTADA}`);
-      for (const it of Array.isArray(j.repuestos) ? j.repuestos : []) {
-        const p = grupo.find((x) => x.id === String(it.id));
-        if (!p) continue;
-        const ofertas = (Array.isArray(it.ofertas) ? it.ofertas : []).slice(0, 6).map((o) => nuevaOferta(o, tipo)).filter((o) => o.url || o.precio !== null);
-        porRepuesto[p.id] = { ofertas, nota: txt(it.nota, 240) };
+
+  const ronda = async (lista, ampliar) => {
+    const grupos = trocear(lista, 3);
+    total += grupos.length;
+    emitir({ tipo: 'progreso', hechos, total });
+    await enParalelo(grupos, 2, async (grupo) => {
+      const nombres = grupo.map((p) => p.nombreEs).join(', ');
+      log(`${ampliar ? 'Ampliando la búsqueda' : 'Buscando nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
+      const cambios = {};
+      try {
+        const conocidas = Object.fromEntries(grupo.map((p) => [p.id, ((porRepuesto[p.id] || {}).ofertas || []).map((o) => [o.plataforma, o.vendedor].filter(Boolean).join(' / ') || dominio(o.url)).filter(Boolean)]));
+        const fotos = [];
+        const pedir = async (pr, o) => { const r = await consulta(pr, o); fotos.push(...r.imagenes); return r; };
+        const { j, parcial } = await consultarJson(pedir, promptOfertas(cot, grupo, cap.webSearch, { ampliar, conocidas }), { web: true, nivel: 'default', fotosWeb: true }, { claves: ['repuestos'], log, que: `Opciones (${nombres})` });
+        if (parcial) avisos.push(`La respuesta de opciones para ${nombres} ${AVISO_CORTADA}`);
+        const fotoDe = new Map(fotos.filter((f) => urlSegura(f.url) && f.pagina).map((f) => [clavePagina(f.pagina), urlSegura(f.url)]));
+        for (const it of Array.isArray(j.repuestos) ? j.repuestos : []) {
+          const p = grupo.find((x) => x.id === String(it.id));
+          if (!p) continue;
+          const todas = (Array.isArray(it.ofertas) ? it.ofertas : []).slice(0, 8).map((o) => nuevaOferta(o)).filter((o) => o.url || o.precio !== null);
+          const nuevas = todas.filter((o) => !esUsada(o));
+          usadas += todas.length - nuevas.length;
+          for (const o of nuevas) {
+            // La foto que el buscador encontró en la misma página de la publicación.
+            if (!o.imagen && o.url && fotoDe.has(clavePagina(o.url))) o.imagen = fotoDe.get(clavePagina(o.url));
+            // Si el modelo no dijo la tienda, sirve el dominio de la página citada.
+            const f = !o.plataforma && o.url ? fuentes.find((x) => x.url === o.url) : null;
+            if (f && /^[a-z0-9-]+(\.[a-z0-9-]+)+$/i.test(f.titulo || '')) o.plataforma = f.titulo.replace(/^www\./, '');
+          }
+          const previas = (porRepuesto[p.id] || {}).ofertas || [];
+          const nota = txt(it.nota, 240);
+          porRepuesto[p.id] = { ofertas: unirOfertas(previas, nuevas).slice(0, 8), nota: nota || (porRepuesto[p.id] || {}).nota || '' };
+          cambios[p.id] = porRepuesto[p.id];
+        }
+        for (const p of grupo) {
+          if (!porRepuesto[p.id]) { porRepuesto[p.id] = { ofertas: [], nota: 'Sin resultados en esta búsqueda.' }; cambios[p.id] = porRepuesto[p.id]; }
+        }
+      } catch (e) {
+        if (e && FATALES.has(e.code)) throw e;
+        avisos.push(`No se pudieron buscar opciones para: ${nombres}. ${mensajeError(e)}`);
       }
-      for (const p of grupo) if (!porRepuesto[p.id]) porRepuesto[p.id] = { ofertas: [], nota: 'Sin resultados en esta búsqueda.' };
-    } catch (e) {
-      if (e && FATALES.has(e.code)) throw e;
-      avisos.push(`No se pudieron buscar ofertas para: ${grupo.map((p) => p.nombreEs).join(', ')}. ${mensajeError(e)}`);
-    }
-    hechos += 1;
-    emitir({ tipo: 'progreso', hechos, total: grupos.length, porRepuesto: { ...porRepuesto } });
-  });
+      hechos += 1;
+      emitir({ tipo: 'progreso', hechos, total, cambios });
+    });
+  };
+
+  await ronda(repuestos, false);
+  const cortos = repuestos.filter((p) => porRepuesto[p.id] && conPrecio(porRepuesto[p.id].ofertas) < MIN_OPCIONES);
+  if (cortos.length) await ronda(cortos, true);
+
+  if (usadas) avisos.push(`Se descart${usadas === 1 ? 'ó 1 publicación' : `aron ${usadas} publicaciones`} de repuestos usados o reacondicionados: aquí solo se cotizan nuevos.`);
+  const faltos = repuestos.filter((p) => porRepuesto[p.id] && conPrecio(porRepuesto[p.id].ofertas) < MIN_OPCIONES);
+  if (faltos.length) avisos.push(`${faltos.length} repuesto${faltos.length === 1 ? ' quedó' : 's quedaron'} con menos de ${MIN_OPCIONES} opciones con precio, incluso tras ampliar la búsqueda: ${faltos.slice(0, 6).map((p) => p.nombreEs).join(', ')}${faltos.length > 6 ? '…' : ''}. Usa «Buscar en» o carga una opción a mano.`);
   return { porRepuesto, fuentes, avisos, llamadas };
 }

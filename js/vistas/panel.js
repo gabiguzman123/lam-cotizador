@@ -3,8 +3,8 @@
 import { html, Icono, Imagen, Pill, tiempoRelativo, iniciales, tituloUnidad } from '../ui.js';
 import * as almacen from '../almacen.js';
 import { useEstado, abrirCotizacion, nuevaCotizacion, irA, ETAPAS, etapaDe } from '../estado.js';
-import { resumen, dinero } from '../calculo.js';
-import { UsadosVsNuevos } from '../grafico.js';
+import { resumen, cotizacionLista, dinero, porcentaje } from '../calculo.js';
+import { PrecioPorCotizacion } from '../grafico.js';
 
 const TONO_PRIORIDAD = { alta: 'mal', media: 'aviso', baja: '' };
 
@@ -21,7 +21,7 @@ function Kpi({ icono, rotulo, valor, nota }) {
 
 function Ficha({ cot, datos, moneda }) {
   const quien = (cot.cliente && cot.cliente.nombre) || (cot.unidad && cot.unidad.marca) || cot.numero;
-  const total = datos.usados.precioFinal || datos.nuevos.precioFinal;
+  const total = datos.lista ? datos.res.precioFinal : 0;
   return html`<button class="ficha" onClick=${() => abrirCotizacion(cot.id)}>
     <div class="ficha-cab">
       <div class="avatar">${iniciales(quien)}</div>
@@ -47,10 +47,9 @@ export function Panel() {
   const soloLectura = almacen.info().soloLectura;
 
   const filas = lista.map((cot) => {
-    const usados = resumen(cot, 'usados');
-    const nuevos = resumen(cot, 'nuevos');
     const incluidos = (cot.repuestos || []).filter((r) => r.incluir !== false);
-    return { cot, usados, nuevos, items: incluidos.length, conOem: incluidos.filter((r) => r.oem).length, etapa: etapaDe(cot) };
+    // Solo cuenta como cotizado lo que ya se confirmó y tiene su ganancia escrita.
+    return { cot, res: resumen(cot), lista: cotizacionLista(cot), items: incluidos.length, conOem: incluidos.filter((r) => r.oem).length, etapa: etapaDe(cot) };
   });
 
   // Las cifras cuentan solo cotizaciones reales; la de ejemplo se usa mientras no haya otra.
@@ -59,11 +58,11 @@ export function Panel() {
   const soloEjemplo = !reales.length && filas.length > 0;
   const totalRep = base.reduce((s, f) => s + f.items, 0);
   const totalOem = base.reduce((s, f) => s + f.conOem, 0);
-  const ventaU = base.reduce((s, f) => s + f.usados.precioFinal, 0);
-  const ventaN = base.reduce((s, f) => s + f.nuevos.precioFinal, 0);
-  const ganU = base.reduce((s, f) => s + f.usados.ganancia, 0);
-  const ganN = base.reduce((s, f) => s + f.nuevos.ganancia, 0);
-  const listas = base.filter((f) => f.etapa === 'documentos').length;
+  const confirmadas = base.filter((f) => f.lista);
+  const venta = confirmadas.reduce((s, f) => s + f.res.precioFinal, 0);
+  const costo = confirmadas.reduce((s, f) => s + f.res.costoTotal, 0);
+  const ganancia = confirmadas.reduce((s, f) => s + f.res.ganancia, 0);
+  const listas = confirmadas.length;
 
   const pendientes = [];
   for (const f of base) {
@@ -74,16 +73,16 @@ export function Panel() {
   const orden = { alta: 0, media: 1, baja: 2 };
   pendientes.sort((a, b) => (orden[a.o.prioridad] ?? 1) - (orden[b.o.prioridad] ?? 1));
 
-  const comparacion = base
-    .filter((f) => f.usados.precioFinal > 0 || f.nuevos.precioFinal > 0)
-    .slice(0, 5)
-    .map((f) => ({ id: f.cot.id, etiqueta: f.cot.numero.replace(/^.*?-(\d{4}-\d+)$/, '$1'), titulo: tituloUnidad(f.cot), usados: f.usados.precioFinal, nuevos: f.nuevos.precioFinal }));
+  const comparacion = confirmadas
+    .filter((f) => f.res.precioFinal > 0)
+    .slice(0, 6)
+    .map((f) => ({ id: f.cot.id, etiqueta: f.cot.numero.replace(/^.*?-(\d{4}-\d+)$/, '$1'), titulo: tituloUnidad(f.cot), total: f.res.precioFinal, ganancia: f.res.ganancia }));
 
   return html`<div class="pila">
     <div class="encabezado">
       <div>
         <h1>Panel</h1>
-        <p>${soloEjemplo ? 'Las cifras son de la cotización de ejemplo. Crea la tuya con «Nueva cotización».' : lista.length ? 'Así van tus cotizaciones de repuestos.' : 'Registra una unidad y obtén sus dos cotizaciones: usados y nuevos originales.'}</p>
+        <p>${soloEjemplo ? 'Las cifras son de la cotización de ejemplo. Crea la tuya con «Nueva cotización».' : lista.length ? 'Así van tus cotizaciones de repuestos.' : 'Registra una unidad, elige las opciones de compra de sus repuestos nuevos y genera la cotización.'}</p>
       </div>
       <div class="encabezado-fin">
         <button class="btn pri" onClick=${nuevaCotizacion} disabled=${soloLectura}><${Icono} n="mas" t=${17} />Nueva cotización</button>
@@ -93,8 +92,8 @@ export function Panel() {
     <div class="kpis">
       <${Kpi} icono="doc" rotulo="Cotizaciones" valor=${base.length} nota=${`${listas} lista${listas === 1 ? '' : 's'} para enviar`} />
       <${Kpi} icono="tuerca" rotulo="Repuestos identificados" valor=${totalRep} nota=${`${totalOem} con código OEM`} />
-      <${Kpi} icono="caja" rotulo="Venta cotizada · usados" valor=${dinero(ventaU, moneda)} nota=${`Ganancia ${dinero(ganU, moneda)}`} />
-      <${Kpi} icono="escudo" rotulo="Venta cotizada · nuevos" valor=${dinero(ventaN, moneda)} nota=${`Ganancia ${dinero(ganN, moneda)}`} />
+      <${Kpi} icono="caja" rotulo="Venta cotizada" valor=${dinero(venta, moneda)} nota=${`Costo ${dinero(costo, moneda)}`} />
+      <${Kpi} icono="dinero" rotulo="Ganancia" valor=${dinero(ganancia, moneda)} nota=${costo > 0 ? `${porcentaje((ganancia / costo) * 100)} sobre el costo` : 'De cotizaciones confirmadas'} />
     </div>
 
     <section class="tarjeta">
@@ -136,10 +135,10 @@ export function Panel() {
 
       <section class="tarjeta">
         <div class="tarjeta-cab">
-          <h2 class="tarjeta-titulo">Usados frente a nuevos</h2>
-          <span class="tarjeta-sub empuja">Precio final al cliente</span>
+          <h2 class="tarjeta-titulo">Precio final por cotización</h2>
+          <span class="tarjeta-sub empuja">Cotizaciones confirmadas</span>
         </div>
-        <${UsadosVsNuevos} datos=${comparacion} moneda=${moneda} onElegir=${(id) => abrirCotizacion(id, 6)} />
+        <${PrecioPorCotizacion} datos=${comparacion} moneda=${moneda} onElegir=${(id) => abrirCotizacion(id, 6)} />
       </section>
     </div>
   </div>`;

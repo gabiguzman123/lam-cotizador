@@ -113,7 +113,8 @@ export async function listarModelos(c) {
 
 /**
  * Qué puede hacer la IA fuera de Claude, con la misma forma que usa la investigación:
- * `sample(prompt, opciones)` devuelve `{ text, sources, truncated }`.
+ * `sample(prompt, opciones)` devuelve `{ text, sources, truncated, images }`; `images` son las fotos
+ * que el buscador del proveedor entregó junto con la página donde las vio (hoy, solo OpenAI).
  */
 export function capacidadPropia() {
   const c = leerConexion();
@@ -137,6 +138,7 @@ export function capacidadPropia() {
         imagenes,
         web: !!opts.webSearch,
         json: !!opts.json,
+        fotosWeb: !!opts.webImages,
         alEsperar: opts.alEsperar || null,
         nivel: opts.modelTier || 'default',
         signal: opts.signal || undefined,

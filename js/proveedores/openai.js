@@ -18,7 +18,9 @@ export async function modelos(c) {
 /** El más reciente que no sea una variante reducida. */
 export const sugerido = (lista) => (lista.find((m) => !/mini|nano|preview|chat-latest/i.test(m.id)) || lista[0] || {}).id || '';
 
-export async function completar(c, { prompt, imagenes = [], web, signal, alEsperar }) {
+const FOTOS_POR_CONSULTA = 12;
+
+async function unaVez(c, { prompt, imagenes = [], web, fotosWeb, signal, alEsperar }) {
   const cuerpo = {
     model: c.modelo,
     store: false,
@@ -30,7 +32,13 @@ export async function completar(c, { prompt, imagenes = [], web, signal, alEsper
       ],
     }],
   };
-  if (web) cuerpo.tools = [{ type: 'web_search' }];
+  if (web) {
+    // Con `fotosWeb` el buscador devuelve también fotos, cada una con la página donde aparece.
+    cuerpo.tools = [fotosWeb
+      ? { type: 'web_search', search_content_types: ['image', 'text'], image_settings: { max_results: FOTOS_POR_CONSULTA, caption: true } }
+      : { type: 'web_search' }];
+    if (fotosWeb) cuerpo.include = ['web_search_call.results'];
+  }
 
   const res = await pedir(NOMBRE, `${BASE}/responses`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal }, { alEsperar });
   const data = await leerJson(NOMBRE, res);
@@ -39,8 +47,18 @@ export async function completar(c, { prompt, imagenes = [], web, signal, alEsper
   let texto = '';
   let rechazo = false;
   const fuentes = [];
+  const fotos = [];
   for (const item of data.output || []) {
-    if (!item || item.type !== 'message') continue;
+    if (!item) continue;
+    if (item.type === 'web_search_call') {
+      for (const r of Array.isArray(item.results) ? item.results : []) {
+        if (r && r.type === 'image_result' && (r.thumbnail_url || r.image_url)) {
+          fotos.push({ url: r.thumbnail_url || r.image_url, grande: r.image_url || r.thumbnail_url, pagina: r.source_website_url || '', titulo: r.caption || '' });
+        }
+      }
+      continue;
+    }
+    if (item.type !== 'message') continue;
     for (const b of item.content || []) {
       if (b.type === 'output_text') {
         texto += b.text || '';
@@ -55,5 +73,15 @@ export async function completar(c, { prompt, imagenes = [], web, signal, alEsper
     if (rechazo || motivo === 'content_filter') throw RECHAZADA(NOMBRE);
     throw VACIA(NOMBRE);
   }
-  return { text: texto, sources: fuentes, truncated: data.status === 'incomplete' && motivo === 'max_output_tokens' };
+  return { text: texto, sources: fuentes, images: fotos, truncated: data.status === 'incomplete' && motivo === 'max_output_tokens' };
+}
+
+export async function completar(c, pedido) {
+  try {
+    return await unaVez(c, pedido);
+  } catch (e) {
+    // Si el modelo o la cuenta no aceptan la búsqueda con fotos (400), se repite sin ellas.
+    if (pedido.web && pedido.fotosWeb && e && e.code === 'solicitud_invalida') return unaVez(c, { ...pedido, fotosWeb: false });
+    throw e;
+  }
 }

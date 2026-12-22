@@ -8,7 +8,7 @@ const plano = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u
 
 export function Proveedores() {
   useEstado();
-  const [clase, setClase] = useState('usados');
+  const [clase, setClase] = useState('nuevos');
   const [tipo, setTipo] = useState('');
   const [q, setQ] = useState('');
   const lista = FUENTES.filter((f) => f.clase === clase

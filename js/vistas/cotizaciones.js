@@ -3,7 +3,7 @@
 import { html, Icono, Imagen, Pill, tiempoRelativo, tituloUnidad } from '../ui.js';
 import * as almacen from '../almacen.js';
 import { ui, useEstado, poner, irA, abrirCotizacion, nuevaCotizacion, duplicarCotizacion, confirmar, tostada, ETAPAS, etapaDe } from '../estado.js';
-import { resumen, dinero } from '../calculo.js';
+import { resumen, dinero, cotizacionLista } from '../calculo.js';
 
 const TONO_ETAPA = { registro: 'azul', identificacion: 'info', cotizacion: 'aviso', documentos: 'bien' };
 
@@ -69,12 +69,12 @@ export function Cotizaciones() {
         <table class="tabla">
           <thead><tr>
             <th>Unidad</th><th>N.º</th><th>Cliente</th><th>Etapa</th>
-            <th class="der">Repuestos</th><th class="der">Usados</th><th class="der">Nuevos</th><th>Actualizada</th><th></th>
+            <th class="der">Repuestos</th><th class="der">Costo</th><th class="der">Precio final</th><th>Actualizada</th><th></th>
           </tr></thead>
           <tbody>
             ${lista.map((cot) => {
-              const ru = resumen(cot, 'usados');
-              const rn = resumen(cot, 'nuevos');
+              const r = resumen(cot);
+              const lista = cotizacionLista(cot);
               const etapa = etapaDe(cot);
               const nEtapa = ETAPAS.find((e) => e.id === etapa);
               const items = (cot.repuestos || []).filter((r) => r.incluir !== false).length;
@@ -92,8 +92,8 @@ export function Cotizaciones() {
                 <td>${(cot.cliente && cot.cliente.nombre) || html`<span class="tenue">Sin cliente</span>`}</td>
                 <td><${Pill} tono=${TONO_ETAPA[etapa]}>${nEtapa ? nEtapa.nombre : etapa}<//></td>
                 <td class="der num">${items}</td>
-                <td class="der num">${ru.precioFinal ? dinero(ru.precioFinal, moneda) : '—'}</td>
-                <td class="der num">${rn.precioFinal ? dinero(rn.precioFinal, moneda) : '—'}</td>
+                <td class="der num">${r.costoTotal ? dinero(r.costoTotal, moneda) : '—'}</td>
+                <td class="der num">${lista && r.precioFinal ? dinero(r.precioFinal, moneda) : html`<span class="tenue">${r.costoTotal ? 'Sin confirmar' : '—'}</span>`}</td>
                 <td class="tenue" style="white-space:nowrap">${tiempoRelativo(cot.actualizada)}</td>
                 <td>
                   <div class="fila-flex" style="flex-wrap:nowrap;gap:6px;justify-content:flex-end" onClick=${(e) => e.stopPropagation()}>

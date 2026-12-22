@@ -22,8 +22,7 @@ export const AJUSTES_BASE = Object.freeze({
   nit: '',
   moneda: '$us',
   prefijo: 'LGI',
-  margenUsados: 27,
-  margenNuevos: 25,
+  margenNuevos: 25,          // ganancia habitual: se ofrece como sugerencia, no se aplica sola
   validezDias: 7,
   criterioOfertas: 'gratis',
   condiciones: 'Precios sujetos a disponibilidad del proveedor al momento de la compra. La lista de repuestos está sujeta a una inspección mecánica que confirme los daños no visibles.',

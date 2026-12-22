@@ -68,18 +68,16 @@ export function Ajustes() {
     <section class="tarjeta pila">
       <h2 class="tarjeta-titulo">Valores por defecto</h2>
       <div class="rejilla-3">
-        <label class="campo"><span>Margen inicial · usados</span>
-          <div class="con-sufijo"><i>%</i><${Numero} clase="der" valor=${aj.margenUsados} min=${0} max=${1000} etiqueta="Margen inicial de usados" onCambio=${(v) => !bloqueado && poner('margenUsados', v === null ? 0 : v)} /></div>
-        </label>
-        <label class="campo"><span>Margen inicial · nuevos</span>
-          <div class="con-sufijo"><i>%</i><${Numero} clase="der" valor=${aj.margenNuevos} min=${0} max=${1000} etiqueta="Margen inicial de nuevos" onCambio=${(v) => !bloqueado && poner('margenNuevos', v === null ? 0 : v)} /></div>
+        <label class="campo"><span>Ganancia habitual</span>
+          <div class="con-sufijo"><i>%</i><${Numero} clase="der" valor=${aj.margenNuevos} min=${0} max=${1000} etiqueta="Porcentaje de ganancia habitual" onCambio=${(v) => !bloqueado && poner('margenNuevos', v)} /></div>
+          <small>No se aplica sola: en el paso 6 aparece como sugerencia y el porcentaje se escribe a mano en cada cotización.</small>
         </label>
         <label class="campo"><span>Validez de la cotización</span>
           <div class="con-sufijo largo"><i>días</i><${Numero} clase="der" valor=${aj.validezDias} min=${1} max=${365} etiqueta="Días de validez" onCambio=${(v) => !bloqueado && poner('validezDias', Math.max(1, Math.round(v || 1)))} /></div>
         </label>
         ${campo('moneda', 'Símbolo de moneda', { max: 6, ayuda: 'Se antepone a cada importe.' })}
         ${campo('prefijo', 'Prefijo del número', { max: 8, ayuda: `Próxima cotización: ${almacen.siguienteNumero()}` })}
-        <label class="campo"><span>Elegir ofertas por</span>
+        <label class="campo"><span>Ordenar las opciones de compra por</span>
           <select value=${aj.criterioOfertas || 'gratis'} disabled=${bloqueado} onChange=${(e) => poner('criterioOfertas', e.target.value)}>
             <option value="gratis">Envío gratis primero, luego menor precio</option>
             <option value="total">Menor precio más envío</option>
@@ -89,7 +87,7 @@ export function Ajustes() {
       <label class="campo"><span>Condiciones que salen en la cotización comercial</span>
         <textarea value=${aj.condiciones || ''} disabled=${bloqueado} maxlength="600" onInput=${(e) => poner('condiciones', e.target.value)}></textarea>
       </label>
-      <p class="tenue" style="font-size:12px">Los márgenes iniciales solo se aplican a cotizaciones nuevas: en cada cotización el margen se escribe a mano en el paso 6.</p>
+      <p class="tenue" style="font-size:12px">El porcentaje de ganancia nunca se aplica solo: en cada cotización se escribe a mano en el paso 6, después de confirmar las opciones elegidas.</p>
     </section>
 
     ${enClaude ? null : html`<${ConexionIA} />`}

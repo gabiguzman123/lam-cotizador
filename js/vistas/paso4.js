@@ -44,8 +44,8 @@ function fusionar(c, r, estado, profundidad, fases) {
   for (const p of nuevos) if (p.padre && mapa.has(p.padre)) p.padre = mapa.get(p.padre);
   c.repuestos = [...nuevos, ...manuales];
   const ids = new Set(c.repuestos.map((p) => p.id));
-  for (const t of ['usados', 'nuevos']) {
-    const lineas = c.cotizaciones[t].lineas || {};
+  for (const q of Object.values(c.cotizaciones || {})) {
+    const lineas = (q && q.lineas) || {};
     for (const k of Object.keys(lineas)) if (!ids.has(k)) delete lineas[k];
   }
   const revisados = new Map((c.danosOcultos || []).map((o) => [`${o.zona}|${o.sospecha}`.toLowerCase(), o]));
@@ -314,7 +314,7 @@ export function Paso4({ cot, bloqueado, Pie }) {
   const quitarPieza = (p) => actualizarCot((c) => {
     c.repuestos = c.repuestos.filter((x) => x.id !== p.id);
     for (const x of c.repuestos) if (x.padre === p.id) x.padre = null;
-    for (const t of ['usados', 'nuevos']) delete c.cotizaciones[t].lineas[p.id];
+    for (const q of Object.values(c.cotizaciones || {})) if (q && q.lineas) delete q.lineas[p.id];
   });
   const agregarPieza = () => {
     const nueva = piezaVacia();

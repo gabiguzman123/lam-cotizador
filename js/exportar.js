@@ -1,18 +1,17 @@
 // Documentos de la cotización (paso 7): definición común, PDF y Excel con membrete.
 //
-// Cuatro documentos: interna usados, interna nuevos (costos reales y margen, uso interno)
-// y comercial usados, comercial nuevos (precio final para el cliente, sin margen ni proveedor).
+// Dos documentos con las opciones que la persona eligió y confirmó (repuestos nuevos):
+// la cotización interna (costos reales, proveedor, enlace de compra y ganancia; uso interno)
+// y la comercial (precio final para el cliente, sin ganancia ni proveedor).
 
-import { resumen, dinero, r2 } from './calculo.js';
+import { resumen, dinero, r2, TIPO } from './calculo.js';
 import { dataUrlImagen } from './almacen.js';
 import { urlSegura } from './plataforma.js';
 import { NOMBRE_TIPO } from './fuentes.js';
 
 export const DOCUMENTOS = [
-  { id: 'interna-usados', tipo: 'usados', modo: 'interna', nombre: 'Cotización interna', detalle: 'Repuestos usados originales', uso: 'Uso interno' },
-  { id: 'interna-nuevos', tipo: 'nuevos', modo: 'interna', nombre: 'Cotización interna', detalle: 'Repuestos nuevos originales', uso: 'Uso interno' },
-  { id: 'comercial-usados', tipo: 'usados', modo: 'comercial', nombre: 'Cotización comercial', detalle: 'Repuestos usados originales', uso: 'Para el cliente' },
-  { id: 'comercial-nuevos', tipo: 'nuevos', modo: 'comercial', nombre: 'Cotización comercial', detalle: 'Repuestos nuevos originales', uso: 'Para el cliente' },
+  { id: 'comercial', tipo: TIPO, modo: 'comercial', nombre: 'Cotización comercial', detalle: 'Repuestos nuevos', uso: 'Para el cliente' },
+  { id: 'interna', tipo: TIPO, modo: 'interna', nombre: 'Cotización interna', detalle: 'Repuestos nuevos · costos y proveedores', uso: 'Uso interno' },
 ];
 
 const LIBS = {
@@ -67,7 +66,7 @@ export function definirDocumento(cot, docId, aj) {
   const u = cot.unidad || {};
   const hoy = new Date();
   const validez = Number((cot.doc && cot.doc.validezDias) || aj.validezDias || 7);
-  const numero = `${cot.numero}-${tipo === 'usados' ? 'U' : 'N'}${interna ? 'I' : ''}`;
+  const numero = `${cot.numero}${interna ? '-I' : ''}`;
 
   const columnas = interna
     ? [
@@ -153,7 +152,7 @@ export function definirDocumento(cot, docId, aj) {
     const sinVer = filas.filter((f) => !f.sinPrecio && !f.verificado).length;
     if (sinVer) notas.push(`${sinVer} precio${sinVer === 1 ? '' : 's'} sin verificar en el sitio del proveedor.`);
   } else {
-    notas.push(`Repuestos ${tipo === 'usados' ? 'usados originales' : 'nuevos originales'} cotizados con proveedores de Estados Unidos.`);
+    notas.push('Repuestos nuevos cotizados con proveedores de Estados Unidos.');
     notas.push(`Cotización válida por ${validez} día${validez === 1 ? '' : 's'}, hasta el ${fecha(sumaDias(hoy, validez))}.`);
     if (aj.condiciones) notas.push(aj.condiciones);
   }
@@ -186,7 +185,7 @@ export function definirDocumento(cot, docId, aj) {
     resumen: r,
     incluirFotos: !(cot.doc && cot.doc.incluirFotos === false),
     fotosUnidad: (cot.fotos || []).slice(0, 6),
-    archivo: `${cot.numero}_${modo}_${tipo}`.replace(/[^A-Za-z0-9_-]+/g, '-'),
+    archivo: `${cot.numero}_${modo}`.replace(/[^A-Za-z0-9_-]+/g, '-'),
   };
 }
 
