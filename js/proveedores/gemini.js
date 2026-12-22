@@ -2,6 +2,8 @@
 //
 // Usa `generateContent` cuando el modelo lo anuncia y la API de interacciones cuando no.
 // (La cabecera Api-Revision no se envía: Google no la admite en llamadas desde el navegador.)
+// Cuando la consulta espera JSON y no lleva búsqueda web, se pide la salida JSON nativa del
+// modelo, que evita respuestas con texto alrededor o comillas sin escapar.
 
 import { pedir, leerJson, errorIA, corto, soloChat, sinBarraFinal, VACIA, RECHAZADA } from './comun.js';
 
@@ -32,7 +34,7 @@ export async function modelos(c) {
 
 export const sugerido = (lista) => (lista.find((m) => !/lite|nano|preview|exp|gemma|learnlm/i.test(m.id)) || lista[0] || {}).id || '';
 
-async function conGenerar(c, { prompt, imagenes, web, signal }) {
+async function conGenerar(c, { prompt, imagenes, web, json, signal }) {
   const cuerpo = {
     contents: [{
       role: 'user',
@@ -43,6 +45,7 @@ async function conGenerar(c, { prompt, imagenes, web, signal }) {
     }],
   };
   if (web) cuerpo.tools = [{ google_search: {} }];
+  if (json) cuerpo.generationConfig = { responseMimeType: 'application/json' };
   const url = `${base(c)}/models/${encodeURIComponent(c.modelo)}:generateContent`;
   const res = await pedir(NOMBRE, url, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal });
   const data = await leerJson(NOMBRE, res);
@@ -61,7 +64,7 @@ async function conGenerar(c, { prompt, imagenes, web, signal }) {
   return { text: texto, sources: fuentes, truncated: fin === 'MAX_TOKENS' };
 }
 
-async function conInteraccion(c, { prompt, imagenes, web, signal }) {
+async function conInteraccion(c, { prompt, imagenes, web, json, signal }) {
   const cuerpo = {
     model: c.modelo,
     store: false,
@@ -71,6 +74,7 @@ async function conInteraccion(c, { prompt, imagenes, web, signal }) {
     ],
   };
   if (web) cuerpo.tools = [{ type: 'google_search' }];
+  if (json) cuerpo.response_format = { type: 'text', mime_type: 'application/json' };
   const res = await pedir(NOMBRE, `${base(c)}/interactions`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal });
   const data = await leerJson(NOMBRE, res);
   if (data.status === 'failed') {
@@ -97,14 +101,26 @@ async function conInteraccion(c, { prompt, imagenes, web, signal }) {
   return { text: texto, sources: fuentes, truncated: data.status === 'incomplete' };
 }
 
-export async function completar(c, pedido) {
-  const p = { ...pedido, imagenes: pedido.imagenes || [] };
+async function unaVez(c, p) {
   if (c.info && c.info.generar === false) return conInteraccion(c, p);
   try {
     return await conGenerar(c, p);
   } catch (e) {
     // Un modelo que ya no admite generateContent responde 404: se intenta por la API de interacciones.
     if (e && e.code === 'modelo_no_disponible') return conInteraccion(c, p);
+    throw e;
+  }
+}
+
+export async function completar(c, pedido) {
+  const p = { ...pedido, imagenes: pedido.imagenes || [] };
+  // Con búsqueda web no se pide la salida JSON nativa: no todos los modelos admiten combinarlas.
+  const json = !!p.json && !p.web;
+  try {
+    return await unaVez(c, { ...p, json });
+  } catch (e) {
+    // Si el modelo no acepta la salida JSON nativa (400), la consulta se repite sin ella.
+    if (json && e && e.code === 'solicitud_invalida') return unaVez(c, { ...p, json: false });
     throw e;
   }
 }

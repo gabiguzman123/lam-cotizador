@@ -39,7 +39,9 @@ const COPIA = {
   images_unavailable: 'Esta vista no puede enviar fotos a Claude.',
   refused: 'Claude no pudo procesar este contenido. Cambia la descripción o las fotos e intenta de nuevo.',
   empty_completion: 'Claude no devolvió una respuesta. Intenta con menos piezas a la vez.',
-  invalid_json: 'La respuesta llegó en un formato inesperado. Vuelve a intentar.',
+  invalid_json: enClaude
+    ? 'La IA respondió, pero no en el formato que el cotizador necesita, incluso al repetir la consulta. Vuelve a intentar.'
+    : 'La IA respondió, pero no en el formato que el cotizador necesita, incluso al repetir la consulta. Vuelve a intentar; si se repite, elige otro modelo en Ajustes.',
   prompt_too_large: 'Hay demasiada información para una sola consulta. Reduce la descripción o el número de piezas.',
   upstream_error: 'Hubo una falla temporal del servicio. Vuelve a intentar.',
 };
@@ -72,17 +74,162 @@ export async function capacidadIA(espera = 12000) {
 
 // ------------------------------------------------------------------ utilidades
 
-/** Extrae el primer valor JSON de una respuesta (entera, en bloque de código o entre llaves). */
-export function extraerJson(texto) {
-  const t = String(texto || '').trim();
-  const intentos = [t];
-  const cerca = t.match(/```(?:json)?\s*([\s\S]*?)```/i);
-  if (cerca) intentos.push(cerca[1].trim());
-  const a = Math.min(...['{', '['].map((c) => (t.indexOf(c) < 0 ? Infinity : t.indexOf(c))));
-  const b = Math.max(t.lastIndexOf('}'), t.lastIndexOf(']'));
-  if (Number.isFinite(a) && b > a) intentos.push(t.slice(a, b + 1));
-  for (const s of intentos) {
-    try { return JSON.parse(s); } catch { /* siguiente intento */ }
+const esObjeto = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+const jsonONada = (s) => { try { return JSON.parse(s); } catch { return undefined; } };
+
+/** Posición donde cierra la llave o el corchete que abre en `i` (respeta las comillas), o -1. */
+function cierreDe(t, i) {
+  let nivel = 0;
+  let enCadena = false;
+  for (let k = i; k < t.length; k++) {
+    const c = t[k];
+    if (enCadena) {
+      if (c === '\\') k++;
+      else if (c === '"') enCadena = false;
+    } else if (c === '"') enCadena = true;
+    else if (c === '{' || c === '[') nivel++;
+    else if (c === '}' || c === ']') {
+      nivel--;
+      if (nivel === 0) return k;
+    }
+  }
+  return -1;
+}
+
+/** Tramos de una respuesta que podrían ser el JSON pedido, del más amplio al más acotado. */
+function tramosJson(t) {
+  const out = [];
+  const ver = (s) => {
+    const x = String(s || '').trim();
+    if (x && !out.includes(x)) out.push(x);
+  };
+  ver(t);
+  for (const m of t.matchAll(/```[a-z]*\s*([\s\S]*?)```/gi)) ver(m[1]);
+  // La respuesta puede traer texto alrededor, incluso con corchetes: se prueba desde cada apertura.
+  const finLlave = t.lastIndexOf('}');
+  const finCorchete = t.lastIndexOf(']');
+  let vistas = 0;
+  for (let i = 0; i < t.length && vistas < 16; i++) {
+    const c = t[i];
+    if (c !== '{' && c !== '[') continue;
+    vistas += 1;
+    const fin = c === '{' ? finLlave : finCorchete;
+    if (fin > i) ver(t.slice(i, fin + 1));
+    const cierre = cierreDe(t, i);
+    if (cierre > i && cierre !== fin) ver(t.slice(i, cierre + 1));
+  }
+  return out;
+}
+
+const SIGUE_VALOR = /^(?:["{[\-0-9]|true|false|null)/;
+
+/**
+ * Corrige los descuidos más comunes de un modelo al escribir JSON: comillas sin escapar dentro
+ * de un texto (18"), saltos de línea dentro de un texto, comas colgantes y escapes que no existen.
+ */
+function repararJson(s) {
+  let out = '';
+  let enCadena = false;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (!enCadena) {
+      if (c === '"') enCadena = true;
+      else if (c === ',') {
+        let k = i + 1;
+        while (k < s.length && /\s/.test(s[k])) k++;
+        if (s[k] === '}' || s[k] === ']') continue; // coma colgante
+      }
+      out += c;
+      continue;
+    }
+    if (c === '\\') {
+      const sig = s[i + 1];
+      if (sig !== undefined && '"\\/bfnrtu'.includes(sig)) out += c + sig;
+      else if (sig !== undefined) out += sig; // escape que JSON no admite (\' por ejemplo)
+      i += 1;
+      continue;
+    }
+    if (c === '"') {
+      let k = i + 1;
+      while (k < s.length && /\s/.test(s[k])) k++;
+      const sig = s[k];
+      let cierra = sig === undefined || sig === '}' || sig === ']' || sig === ':';
+      if (sig === ',') {
+        let m = k + 1;
+        while (m < s.length && /\s/.test(s[m])) m++;
+        cierra = m >= s.length || s[m] === '}' || s[m] === ']' || SIGUE_VALOR.test(s.slice(m, m + 5));
+      }
+      if (cierra) { enCadena = false; out += c; } else out += '\\"';
+      continue;
+    }
+    if (c === '\n') out += '\\n';
+    else if (c === '\t') out += '\\t';
+    else if (c >= ' ') out += c;
+  }
+  return out;
+}
+
+/**
+ * De un JSON que llegó cortado conserva lo que quedó completo: corta en el último elemento
+ * entero de una lista (o en el último campo del objeto principal) y cierra lo que quedó abierto.
+ */
+function cerrarJsonCortado(s) {
+  const pila = [];
+  let enCadena = false;
+  let corte = -1;
+  let cierres = '';
+  const anotar = (pos) => { corte = pos; cierres = [...pila].reverse().join(''); };
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (enCadena) {
+      if (c === '\\') i++;
+      else if (c === '"') enCadena = false;
+      continue;
+    }
+    if (c === '"') enCadena = true;
+    else if (c === '{') pila.push('}');
+    else if (c === '[') pila.push(']');
+    else if (c === '}' || c === ']') {
+      pila.pop();
+      if (!pila.length) return s.slice(0, i + 1);
+      if (pila[pila.length - 1] === ']' || pila.length === 1) anotar(i + 1);
+    } else if (c === ',' && (pila[pila.length - 1] === ']' || pila.length === 1)) anotar(i);
+  }
+  return corte > 0 ? s.slice(0, corte) + cierres : null;
+}
+
+/**
+ * Extrae el objeto JSON de una respuesta, aunque venga con texto alrededor, en un bloque de
+ * código o con descuidos de formato.
+ * @param {string} texto
+ * @param {object} [o]
+ * @param {string[]} [o.claves]   el objeto debe traer al menos una de estas claves
+ * @param {boolean} [o.tolerante] acepta también una respuesta cortada y rescata la parte completa
+ */
+export function extraerJson(texto, { claves = null, tolerante = false } = {}) {
+  const t = String(texto || '').replace(/^\uFEFF/, '').trim();
+  const sirve = (v) => (claves ? esObjeto(v) && claves.some((k) => k in v) : !!v && typeof v === 'object');
+  const tramos = tramosJson(t);
+  // Una respuesta que es solo una lista, sin el objeto que la envuelve, se toma como la primera
+  // clave esperada. No vale una lista interior de un objeto que no se pudo leer.
+  const soloLista = !!claves && /^(?:```[a-z]*\s*)?\[/i.test(t);
+  let listaSuelta = null;
+  for (const arreglar of [(s) => s, repararJson]) {
+    for (const s of tramos) {
+      const v = jsonONada(arreglar(s));
+      if (sirve(v)) return v;
+      if (soloLista && !listaSuelta && Array.isArray(v) && v.length && v.every(esObjeto)) listaSuelta = v;
+    }
+  }
+  if (listaSuelta) return { [claves[0]]: listaSuelta };
+  if (tolerante) {
+    let vistas = 0;
+    for (let i = t.indexOf('{'); i >= 0 && vistas < 4; i = t.indexOf('{', i + 1)) {
+      vistas += 1;
+      const cerrado = cerrarJsonCortado(repararJson(t.slice(i)));
+      const v = cerrado ? jsonONada(cerrado) : undefined;
+      if (sirve(v)) return v;
+    }
   }
   const err = new Error('invalid_json');
   err.code = 'invalid_json';
@@ -134,11 +281,50 @@ async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar } =
   if (nivel && (!cap.niveles || cap.niveles.includes(nivel))) opts.modelTier = nivel;
   if (imagenes && imagenes.length) opts.images = imagenes;
   if (web && cap.webSearch) opts.webSearch = true;
+  if (cap.propia) opts.json = true; // todas las consultas piden un objeto JSON
   const r = await cap.sample(prompt, opts);
   const fuentes = [];
   agregarFuentes(fuentes, (r && r.sources) || []);
   return { texto: (r && r.text) || '', truncado: !!(r && r.truncated), fuentes };
 }
+
+const REFUERZO = `
+
+IMPORTANTE: una respuesta anterior a esta misma consulta no se pudo leer. Responde únicamente con el objeto JSON, sin texto antes ni después y sin bloque de código. Dentro de los textos no uses comillas dobles (para medidas escribe la palabra pulgadas) ni saltos de línea.`;
+
+/**
+ * Consulta que espera un objeto JSON. Si la respuesta no se puede leer, repite la consulta una
+ * vez; como último recurso rescata la parte completa de una respuesta que llegó cortada.
+ * @param {function} pedir   (prompt, opts) => {texto, truncado, fuentes}
+ * @returns {Promise<{j: object, parcial: boolean}>}
+ */
+async function consultarJson(pedir, prompt, opts, { claves, log = () => {}, que = 'Consulta' } = {}) {
+  const leer = (r, tolerante) => {
+    try { return extraerJson(r.texto, { claves, tolerante }); } catch { return null; }
+  };
+  const primera = await pedir(prompt, opts);
+  let j = leer(primera, false);
+  if (j) return { j, parcial: false };
+  if (primera.truncado) {
+    j = leer(primera, true);
+    if (j) { log(`${que}: la respuesta llegó cortada; se usa la parte completa.`); return { j, parcial: true }; }
+  }
+  log(`${que}: la respuesta no llegó en el formato pedido. Se repite la consulta.`);
+  const segunda = await pedir(prompt + REFUERZO, { ...opts, forzar: true });
+  j = leer(segunda, false);
+  if (j) return { j, parcial: false };
+  for (const r of [segunda, primera]) {
+    j = leer(r, true);
+    if (j) { log(`${que}: la respuesta llegó cortada; se usa la parte completa.`); return { j, parcial: true }; }
+  }
+  log(`${que}: no se pudo leer la respuesta (${segunda.texto.length} caracteres${segunda.truncado ? ', cortada' : ''}). Empieza así: ${txt(segunda.texto, 260) || '(vacía)'}`);
+  const err = new Error('invalid_json');
+  err.code = 'invalid_json';
+  err.text = segunda.texto;
+  throw err;
+}
+
+const AVISO_CORTADA = 'llegó cortada y se usó solo la parte completa: puede faltar algún dato. Repite la consulta o complétalo a mano.';
 
 export function descripcionUnidad(cot, { paraWeb = false } = {}) {
   const u = cot.unidad || {};
@@ -449,11 +635,26 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
   const maxFotos = conFotos ? Math.max(1, cap.imagenes.maxCount || 4) : 0;
   const lotes = conFotos ? trocear(fotos, maxFotos) : [[]];
   let desde = 0;
+  let lotesLeidos = 0;
+  let falloVision = null;
   for (let i = 0; i < lotes.length; i++) {
     const lote = lotes[i];
+    const tramo = lote.length ? `las fotos ${desde + 1} a ${desde + lote.length}` : 'la descripción';
     if (lotes.length > 1) log(`Analizando fotos ${desde + 1} a ${desde + lote.length} de ${fotos.length}`);
-    const r = await consulta(promptVision(cot, lote, desde), { imagenes: lote.map((f) => f.blob), nivel: cfg.nivel });
-    const j = extraerJson(r.texto);
+    let j;
+    try {
+      const leido = await consultarJson(consulta, promptVision(cot, lote, desde), { imagenes: lote.map((f) => f.blob), nivel: cfg.nivel }, { claves: ['repuestos', 'danos_ocultos', 'resumen'], log, que: `Análisis de ${tramo}` });
+      j = leido.j;
+      if (leido.parcial) avisos.push(`La respuesta del análisis de ${tramo} ${AVISO_CORTADA}`);
+    } catch (e) {
+      // Si falla un grupo de fotos se sigue con los demás; solo se detiene si no se pudo leer ninguno.
+      if (!e || FATALES.has(e.code) || lotes.length === 1) throw e;
+      falloVision = e;
+      avisos.push(`No se pudieron analizar ${tramo}. ${mensajeError(e)}`);
+      desde += lote.length;
+      continue;
+    }
+    lotesLeidos += 1;
     const mapaRef = new Map();
     const nuevas = (Array.isArray(j.repuestos) ? j.repuestos : []).slice(0, 40).map((p) => {
       const n = nuevaPieza(p);
@@ -472,6 +673,7 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
     for (const p of Array.isArray(j.pendientes) ? j.pendientes : []) pendientes.push(txt(p, 200));
     desde += lote.length;
   }
+  if (!lotesLeidos && falloVision) throw falloVision;
   piezas = fundirPiezas(piezas);
   ocultos = fundirOcultos(ocultos);
   fase('vision', 'lista', `${piezas.length} pieza${piezas.length === 1 ? '' : 's'} identificada${piezas.length === 1 ? '' : 's'}`);
@@ -491,8 +693,9 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
     await enParalelo(grupos, 2, async (grupo) => {
       log(`Catálogos: ${grupo.map((p) => p.nombreEs).join(', ')}`);
       try {
-        const r = await consulta(promptCatalogo(cot, grupo, cap.webSearch), { web: true, nivel: 'default' });
-        const j = extraerJson(r.texto);
+        const nombres = grupo.map((p) => p.nombreEs).join(', ');
+        const { j, parcial } = await consultarJson(consulta, promptCatalogo(cot, grupo, cap.webSearch), { web: true, nivel: 'default' }, { claves: ['repuestos'], log, que: `Catálogos (${nombres})` });
+        if (parcial) avisos.push(`La respuesta de catálogos para ${nombres} ${AVISO_CORTADA}`);
         for (const it of Array.isArray(j.repuestos) ? j.repuestos : []) {
           const p = grupo.find((x) => x.id === String(it.id));
           if (!p) continue;
@@ -542,8 +745,8 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
   if (cfg.revision) {
     fase('revision', 'en_curso', 'Buscando piezas faltantes');
     try {
-      const r = await consulta(promptRevision(cot, piezas, ocultos), { nivel: cfg.nivel });
-      const j = extraerJson(r.texto);
+      const { j, parcial } = await consultarJson(consulta, promptRevision(cot, piezas, ocultos), { nivel: cfg.nivel }, { claves: ['faltantes', 'danos_ocultos', 'resumen', 'advertencias'], log, que: 'Revisión de piezas faltantes' });
+      if (parcial) avisos.push(`La respuesta de la revisión de piezas faltantes ${AVISO_CORTADA}`);
       if (j.resumen) resumen = txt(j.resumen, 900);
       const faltantes = (Array.isArray(j.faltantes) ? j.faltantes : []).slice(0, 8)
         .map((f) => nuevaPieza(f, { sugerido: true, confianza: 0.5 }))
@@ -578,8 +781,7 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
       await enParalelo(grupos, 2, async (grupo) => {
         log(`Segunda fuente: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
         try {
-          const r = await consulta(promptVerificacion(cot, grupo), { web: true, nivel: 'default' });
-          const j = extraerJson(r.texto);
+          const { j } = await consultarJson(consulta, promptVerificacion(cot, grupo), { web: true, nivel: 'default' }, { claves: ['verificaciones'], log, que: `Segunda fuente (${grupo.map((p) => p.oem || p.nombreEs).join(', ')})` });
           for (const v of Array.isArray(j.verificaciones) ? j.verificaciones : []) {
             const p = grupo.find((x) => x.id === String(v.id));
             if (!p) continue;
@@ -677,14 +879,20 @@ export async function buscarOfertas({ cot, tipo, repuestos, cap, emitir = () => 
   const grupos = trocear(repuestos, 3);
   let hechos = 0;
   let llamadas = 0;
+  const log = (msg) => emitir({ tipo: 'log', msg });
+  const consulta = async (prompt, opts) => {
+    llamadas += 1;
+    const r = await preguntar(cap, prompt, { signal, forzar, ...opts });
+    agregarFuentes(fuentes, r.fuentes);
+    return r;
+  };
   emitir({ tipo: 'progreso', hechos, total: grupos.length });
   await enParalelo(grupos, 2, async (grupo) => {
-    emitir({ tipo: 'log', msg: `${tipo === 'usados' ? 'Usados' : 'Nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}` });
+    const nombres = grupo.map((p) => p.nombreEs).join(', ');
+    log(`${tipo === 'usados' ? 'Usados' : 'Nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
     try {
-      llamadas += 1;
-      const r = await preguntar(cap, promptOfertas(cot, grupo, tipo, cap.webSearch), { web: true, nivel: 'default', signal, forzar });
-      agregarFuentes(fuentes, r.fuentes);
-      const j = extraerJson(r.texto);
+      const { j, parcial } = await consultarJson(consulta, promptOfertas(cot, grupo, tipo, cap.webSearch), { web: true, nivel: 'default' }, { claves: ['repuestos'], log, que: `Ofertas (${nombres})` });
+      if (parcial) avisos.push(`La respuesta de ofertas para ${nombres} ${AVISO_CORTADA}`);
       for (const it of Array.isArray(j.repuestos) ? j.repuestos : []) {
         const p = grupo.find((x) => x.id === String(it.id));
         if (!p) continue;

@@ -136,6 +136,7 @@ export function capacidadPropia() {
         prompt,
         imagenes,
         web: !!opts.webSearch,
+        json: !!opts.json,
         nivel: opts.modelTier || 'default',
         signal: opts.signal || undefined,
       });
