@@ -21,6 +21,33 @@ function esperar(ms, signal) {
   });
 }
 
+/**
+ * Lee de un error de cuota qué límite se alcanzó y cuánto pide esperar el servicio.
+ * Entiende el formato de Google (violaciones de cuota y espera sugerida) y la cabecera retry-after.
+ */
+function leerCuota(er, cabeceraEspera) {
+  const mensaje = String((er && er.message) || '');
+  const detalles = Array.isArray(er && er.details) ? er.details : [];
+  const violaciones = detalles.flatMap((d) => (d && Array.isArray(d.violations) ? d.violations : []));
+  const enTexto = [...mensaje.matchAll(/Quota exceeded for metric:\s*([^\s,]+)(?:,\s*limit:\s*(\d+))?/gi)];
+  const metricas = [...new Set([...violaciones.map((v) => v && v.quotaMetric), ...enTexto.map((m) => m[1])]
+    .filter(Boolean).map((m) => String(m).split('/').pop()))];
+  const todo = `${violaciones.map((v) => (v && v.quotaId) || '').join(' ')} ${metricas.join(' ')}`;
+  const info = detalles.find((d) => d && d.retryDelay);
+  const deInfo = info && String(info.retryDelay).match(/([\d.]+)\s*s/);
+  const deTexto = mensaje.match(/retry in ([\d.]+)\s*s/i);
+  const pide = deInfo ? Number(deInfo[1]) : deTexto ? Number(deTexto[1]) : cabeceraEspera;
+  return {
+    // límite 0: el plan de la clave no incluye lo que se pidió
+    cero: violaciones.some((v) => v && String(v.quotaValue) === '0') || enTexto.some((m) => m[2] === '0') || /limit:\s*0\b/i.test(mensaje),
+    diaria: /per\s?day/i.test(todo),
+    gratis: /free[_\s-]?tier/i.test(todo),
+    busqueda: /search|grounding/i.test(todo),
+    esperar: Number.isFinite(pide) && pide > 0 ? Math.ceil(pide) : null,
+    metrica: metricas[0] ? corto(metricas[0], 80) : '',
+  };
+}
+
 /** Convierte la respuesta de error de un proveedor en un mensaje claro. */
 export async function errorHttp(nombre, res) {
   let cuerpo = null;
@@ -41,17 +68,29 @@ export async function errorHttp(nombre, res) {
   }
   if (s === 403) return errorIA('sin_permiso', `${nombre} no permite esta operación con tu clave.${con}`);
   if (s === 404) return errorIA('modelo_no_disponible', `${nombre} no encontró el modelo elegido. Elige otro en Ajustes.`);
-  if (s === 429) return errorIA('rate_limited', `${nombre} limitó las solicitudes por ahora. Espera un minuto y vuelve a intentar.${con}`);
+  if (s === 429) {
+    const q = leerCuota(er, Number(res.headers.get('retry-after')));
+    const plan = q.gratis ? ' del plan gratuito' : '';
+    let e;
+    if (q.cero) e = errorIA('sin_cuota', `El plan de tu clave de ${nombre} no incluye esta consulta (límite 0${plan}). Revisa tu plan o usa otro modelo.${con}`);
+    else if (q.diaria) e = errorIA('sin_cuota', `Se agotó el cupo diario${plan} de tu clave de ${nombre}. Vuelve a intentar mañana o amplía tu plan.${con}`);
+    else e = errorIA('rate_limited', `${nombre} limitó las solicitudes por ahora${plan}. Espera ${q.esperar ? `${q.esperar} segundos` : 'un minuto'} y vuelve a intentar.${con}`);
+    e.cuota = q;
+    return e;
+  }
   if (s === 400 || s === 413 || s === 422) return errorIA('solicitud_invalida', `${nombre} no aceptó la consulta.${con}`);
   if (s >= 500) return errorIA('upstream_error', `${nombre} tuvo una falla temporal. Vuelve a intentar.`);
   return errorIA('upstream_error', `${nombre} respondió con un error (${s}).${con}`);
 }
 
+const ESPERA_MAXIMA = 65; // segundos que se aguarda, como mucho, cuando el servicio pide esperar
+
 /**
- * `fetch` con mensajes claros y reintentos cortos ante límites o fallas temporales.
+ * `fetch` con mensajes claros y reintentos ante límites o fallas temporales.
+ * Si el servicio dice cuánto esperar, se espera eso (hasta ESPERA_MAXIMA) y se avisa con `alEsperar`.
  * Un error de red solo se reintenta en lecturas (GET): una consulta ya enviada no se repite sola.
  */
-export async function pedir(nombre, url, init = {}, { reintentos = 2 } = {}) {
+export async function pedir(nombre, url, init = {}, { reintentos = 2, alEsperar = null } = {}) {
   const lectura = !init.method || init.method === 'GET';
   for (let intento = 0; ; intento++) {
     let res;
@@ -65,9 +104,13 @@ export async function pedir(nombre, url, init = {}, { reintentos = 2 } = {}) {
     if (res.ok) return res;
     const temporal = [429, 500, 502, 503, 529].includes(res.status);
     const err = await errorHttp(nombre, res);
-    if (!temporal || err.code === 'sin_saldo' || intento >= reintentos) throw err;
+    const pide = (err.cuota && err.cuota.esperar) || 0;
+    // Sin saldo, sin cupo o con una espera demasiado larga: repetir la consulta no lo resuelve.
+    if (!temporal || err.code === 'sin_saldo' || err.code === 'sin_cuota' || intento >= reintentos || pide > ESPERA_MAXIMA) throw err;
     const ra = Number(res.headers.get('retry-after'));
-    await esperar(Number.isFinite(ra) && ra > 0 ? Math.min(ra, 20) * 1000 : 1500 * 2 ** intento, init.signal);
+    const ms = pide ? (pide + 1) * 1000 : Number.isFinite(ra) && ra > 0 ? Math.min(ra, 20) * 1000 : 1500 * 2 ** intento;
+    if (ms >= 5000 && alEsperar) alEsperar(Math.round(ms / 1000));
+    await esperar(ms, init.signal);
   }
 }
 

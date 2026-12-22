@@ -89,7 +89,7 @@ export function ConexionIA() {
         <select value=${f.proveedor} onChange=${(e) => cambiarProveedor(e.target.value)}>
           ${PROVEEDORES.map((x) => html`<option key=${x.id} value=${x.id}>${x.nombre}</option>`)}
         </select>
-        <small>${p.web ? 'Incluye búsqueda web para confirmar códigos y precios.' : 'Sin búsqueda web: los códigos y precios quedan por verificar a mano.'}</small>
+        <small>${p.web ? `Incluye búsqueda web para confirmar códigos y precios.${p.notaWeb ? ` ${p.notaWeb}` : ''}` : 'Sin búsqueda web: los códigos y precios quedan por verificar a mano.'}</small>
       </label>
       <label class="campo"><span>Clave de API</span>
         <div class="con-boton">

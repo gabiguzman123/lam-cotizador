@@ -18,7 +18,7 @@ export async function modelos(c) {
 /** El más reciente que no sea una variante reducida. */
 export const sugerido = (lista) => (lista.find((m) => !/mini|nano|preview|chat-latest/i.test(m.id)) || lista[0] || {}).id || '';
 
-export async function completar(c, { prompt, imagenes = [], web, signal }) {
+export async function completar(c, { prompt, imagenes = [], web, signal, alEsperar }) {
   const cuerpo = {
     model: c.modelo,
     store: false,
@@ -32,7 +32,7 @@ export async function completar(c, { prompt, imagenes = [], web, signal }) {
   };
   if (web) cuerpo.tools = [{ type: 'web_search' }];
 
-  const res = await pedir(NOMBRE, `${BASE}/responses`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal });
+  const res = await pedir(NOMBRE, `${BASE}/responses`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal }, { alEsperar });
   const data = await leerJson(NOMBRE, res);
   if (data.error && data.error.message) throw errorIA('upstream_error', `${NOMBRE} no completó la consulta. Detalle: ${corto(data.error.message)}`);
 

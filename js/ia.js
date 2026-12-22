@@ -24,7 +24,7 @@ export const PROFUNDIDADES = {
 const FATALES = new Set([
   'not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'capability_removed', 'rate_limited', 'session_expired', 'cancelled', 'images_unavailable',
   // con clave propia: errores que se repetirían igual en cada consulta
-  'clave_invalida', 'sin_saldo', 'sin_permiso', 'modelo_no_disponible', 'sin_conexion', 'solicitud_invalida',
+  'clave_invalida', 'sin_saldo', 'sin_cuota', 'sin_permiso', 'modelo_no_disponible', 'sin_conexion', 'solicitud_invalida',
 ]);
 
 const COPIA = {
@@ -274,7 +274,7 @@ function agregarFuentes(destino, nuevas) {
 }
 
 /** Una consulta a Claude. Devuelve texto y fuentes web citadas. */
-async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar } = {}) {
+async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar, alEsperar } = {}) {
   const opts = {};
   if (signal) opts.signal = signal;
   if (forzar) opts.cache = false;
@@ -282,6 +282,7 @@ async function preguntar(cap, prompt, { imagenes, web, nivel, signal, forzar } =
   if (imagenes && imagenes.length) opts.images = imagenes;
   if (web && cap.webSearch) opts.webSearch = true;
   if (cap.propia) opts.json = true; // todas las consultas piden un objeto JSON
+  if (cap.propia && alEsperar) opts.alEsperar = alEsperar;
   const r = await cap.sample(prompt, opts);
   const fuentes = [];
   agregarFuentes(fuentes, (r && r.sources) || []);
@@ -323,6 +324,8 @@ async function consultarJson(pedir, prompt, opts, { claves, log = () => {}, que 
   err.text = segunda.texto;
   throw err;
 }
+
+const avisoEspera = (cap, seg) => `${cap.proveedor || 'La IA'} pidió esperar ${seg} s por su límite de solicitudes. La consulta se reintenta sola.`;
 
 const AVISO_CORTADA = 'llegó cortada y se usó solo la parte completa: puede faltar algún dato. Repite la consulta o complétalo a mano.';
 
@@ -608,9 +611,10 @@ export async function investigar({ cot, fotos = [], cap, profundidad = 'profunda
   let llamadas = 0;
   const fase = (id, estado, detalle = '') => emitir({ tipo: 'fase', id, estado, detalle });
   const log = (msg) => emitir({ tipo: 'log', msg });
+  const alEsperar = (seg) => log(avisoEspera(cap, seg));
   const consulta = async (prompt, opts) => {
     llamadas += 1;
-    const r = await preguntar(cap, prompt, { signal, forzar, ...opts });
+    const r = await preguntar(cap, prompt, { signal, forzar, alEsperar, ...opts });
     agregarFuentes(fuentes, r.fuentes);
     if (r.fuentes.length) emitir({ tipo: 'fuentes', lista: [...fuentes] });
     return r;
@@ -880,9 +884,10 @@ export async function buscarOfertas({ cot, tipo, repuestos, cap, emitir = () => 
   let hechos = 0;
   let llamadas = 0;
   const log = (msg) => emitir({ tipo: 'log', msg });
+  const alEsperar = (seg) => log(avisoEspera(cap, seg));
   const consulta = async (prompt, opts) => {
     llamadas += 1;
-    const r = await preguntar(cap, prompt, { signal, forzar, ...opts });
+    const r = await preguntar(cap, prompt, { signal, forzar, alEsperar, ...opts });
     agregarFuentes(fuentes, r.fuentes);
     return r;
   };

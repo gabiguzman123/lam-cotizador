@@ -11,7 +11,7 @@ import { errorIA } from './proveedores/comun.js';
 export const PROVEEDORES = [
   { id: 'anthropic', nombre: 'Claude (Anthropic)', corto: 'Claude', tipo: 'anthropic', web: true, claves: 'https://platform.claude.com/settings/keys' },
   { id: 'openai', nombre: 'ChatGPT (OpenAI)', corto: 'OpenAI', tipo: 'openai', web: true, claves: 'https://platform.openai.com/api-keys' },
-  { id: 'gemini', nombre: 'Gemini (Google)', corto: 'Gemini', tipo: 'gemini', web: true, claves: 'https://aistudio.google.com/apikey' },
+  { id: 'gemini', nombre: 'Gemini (Google)', corto: 'Gemini', tipo: 'gemini', web: true, claves: 'https://aistudio.google.com/apikey', notaWeb: 'En Gemini la búsqueda web normalmente exige tener la facturación activa en Google AI Studio: el nivel gratuito no la incluye.' },
   // La lista de modelos de OpenRouter es pública: la clave se comprueba aparte, en `verificar`.
   { id: 'openrouter', nombre: 'OpenRouter (muchos modelos)', corto: 'OpenRouter', tipo: 'compatible', base: 'https://openrouter.ai/api/v1', verificar: '/key', web: false, claves: 'https://openrouter.ai/keys' },
   { id: 'groq', nombre: 'Groq', corto: 'Groq', tipo: 'compatible', base: 'https://api.groq.com/openai/v1', web: false, claves: 'https://console.groq.com/keys' },
@@ -137,6 +137,7 @@ export function capacidadPropia() {
         imagenes,
         web: !!opts.webSearch,
         json: !!opts.json,
+        alEsperar: opts.alEsperar || null,
         nivel: opts.modelTier || 'default',
         signal: opts.signal || undefined,
       });

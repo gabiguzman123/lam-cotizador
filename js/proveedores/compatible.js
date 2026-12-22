@@ -29,13 +29,13 @@ export async function modelos(c) {
 
 export const sugerido = () => '';
 
-export async function completar(c, { prompt, imagenes = [], signal }) {
+export async function completar(c, { prompt, imagenes = [], signal, alEsperar }) {
   const nombre = c.nombre || 'El servicio';
   const content = imagenes.length
     ? [{ type: 'text', text: prompt }, ...imagenes.map((i) => ({ type: 'image_url', image_url: { url: `data:${i.mime};base64,${i.b64}` } }))]
     : prompt;
   const cuerpo = { model: c.modelo, messages: [{ role: 'user', content }] };
-  const res = await pedir(nombre, `${base(c)}/chat/completions`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal });
+  const res = await pedir(nombre, `${base(c)}/chat/completions`, { method: 'POST', headers: cabeceras(c), body: JSON.stringify(cuerpo), signal }, { alEsperar });
   const data = await leerJson(nombre, res);
   const op = (data.choices || [])[0] || {};
   const m = op.message || {};
