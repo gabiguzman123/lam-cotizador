@@ -1,0 +1,13 @@
+# AWS Amplify Hosting: el sitio es estático y no necesita compilarse.
+# Solo se publican index.html, css/ y js/ (la carpeta datos/ queda fuera).
+version: 1
+frontend:
+  phases:
+    build:
+      commands:
+        - rm -rf dist && mkdir -p dist
+        - cp -r index.html css js dist/
+  artifacts:
+    baseDirectory: dist
+    files:
+      - '**/*'
