@@ -30,9 +30,14 @@ Luego abre `http://localhost:8080`.
 
 ## Despliegue en AWS Amplify
 
-1. En la consola de Amplify: **Create new app → GitHub** y elige este repositorio y la rama `main`.
-2. Amplify detecta `amplify.yml`; no hay que cambiar nada en la configuración de compilación.
-3. **Save and deploy**. A partir de ahí, cada cambio en `main` se publica solo.
+1. En la consola de Amplify: **New app → Host web app**, elige **GitHub** y autoriza la
+   aplicación de Amplify para este repositorio.
+2. Selecciona este repositorio y la rama `main`.
+3. En la configuración de compilación no hay que cambiar nada: Amplify usa el `amplify.yml`
+   de la raíz del repositorio.
+4. **Save and deploy**. Con el despliegue continuo, los cambios en `main` se vuelven a publicar.
+
+Los nombres de los botones pueden variar un poco según la versión de la consola.
 
 ## Inteligencia artificial
 
