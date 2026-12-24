@@ -1,4 +1,4 @@
-// Paso 5 — Opciones de compra de repuestos nuevos en EE.UU.
+// Paso 5 — Opciones de compra de repuestos originales nuevos en EE.UU.
 //
 // Para cada repuesto se muestran tres o más opciones (foto, tienda, precio, envío y enlace).
 // Nada queda elegido solo: la persona elige una opción por repuesto y confirma su selección.
@@ -241,7 +241,7 @@ function Pieza({ cot, n, rep, moneda, bloqueado, ocupado, onBuscar }) {
       </div>` : html`<div class="compras-vacio">${linea.notaBusqueda || 'Todavía no hay opciones para este repuesto. Usa «Buscar opciones», abre una tienda con los enlaces de abajo o carga una opción a mano.'}</div>`}
 
       ${ofertas.length && conPrecio < MIN_OPCIONES ? html`<div class="tenue" style="font-size:12px">
-        ${conPrecio === 0 ? 'Ninguna opción trae precio publicado.' : `Solo ${conPrecio} opci${conPrecio === 1 ? 'ón' : 'ones'} con precio.`}${linea.notaBusqueda ? ` ${linea.notaBusqueda}` : ''} Puedes buscar de nuevo o ver más tiendas con los enlaces.
+        ${conPrecio === 0 ? 'Ninguna opción trae precio publicado.' : `Solo ${conPrecio} opci${conPrecio === 1 ? 'ón original' : 'ones originales'} con precio.`}${linea.notaBusqueda ? ` ${linea.notaBusqueda}` : ''} Puedes buscar de nuevo o ver más tiendas con los enlaces.
       </div>` : null}
 
       <div class="enlaces-rapidos">
@@ -302,6 +302,7 @@ export function Paso5({ cot, bloqueado, Pie }) {
   const activa = busq.activa && esta;
   const otra = busq.activa && !esta;
   const b = q.busqueda || {};
+  const alternasElegidas = dentro.filter((r) => { const l = lineas[r.id]; return tienePrecio(l) && (l.ofertas || []).some((o) => o.tipo === 'alterno' && esElegida(o, l)); }).length;
 
   const lanzar = (lista, forzar) => {
     if (!lista.length) { tostada('Todos los repuestos ya tienen opciones. Usa «Buscar de nuevo todas» para actualizarlas.'); return; }
@@ -324,8 +325,8 @@ export function Paso5({ cot, bloqueado, Pie }) {
 
   return html`<div class="pila">
     <section class="tarjeta pila">
-      <div class="titulo-paso"><span>PASO 5</span><h2>Opciones de compra de repuestos nuevos</h2></div>
-      <p class="tarjeta-sub">Se buscan al menos ${MIN_OPCIONES} opciones nuevas por repuesto en tiendas de Estados Unidos, con foto, proveedor, precio, envío y enlace. Elige la que más convenga en cada repuesto y confirma tu selección: la cotización se arma recién después de confirmar.</p>
+      <div class="titulo-paso"><span>PASO 5</span><h2>Opciones de compra de repuestos originales nuevos</h2></div>
+      <p class="tarjeta-sub">Se buscan al menos ${MIN_OPCIONES} opciones por repuesto, solo de piezas originales y nuevas, en tiendas de Estados Unidos, con foto, proveedor, precio, envío y enlace. Elige la que más convenga en cada repuesto y confirma tu selección: la cotización se arma recién después de confirmar.</p>
 
       <div class="fila-flex">
         <div class="sim-cifra" style="min-width:150px"><span>Elegidos</span><strong class="num">${s.elegidos} de ${s.dentro}</strong></div>
@@ -349,7 +350,6 @@ export function Paso5({ cot, bloqueado, Pie }) {
           <button aria-pressed=${criterio === 'gratis' ? 'true' : 'false'} onClick=${() => cambiarCriterio('gratis')}>Envío gratis primero</button>
           <button aria-pressed=${criterio === 'total' ? 'true' : 'false'} onClick=${() => cambiarCriterio('total')}>Menor total</button>
         </div>
-        <span class="tenue" style="font-size:12px">Los originales van primero; los alternos, al final.</span>
       </div>
 
       ${activa ? html`<${Aviso} tono="info" icono="mundo">Buscando opciones: ${busq.hechos} de ${busq.total || '…'} grupos de piezas. ${busq.log.length ? busq.log[busq.log.length - 1] : ''}<//>` : null}
@@ -358,7 +358,7 @@ export function Paso5({ cot, bloqueado, Pie }) {
       ${!ia.pendiente && !ia.disponible && !ia.propia ? html`<${Aviso}>Claude no está disponible en esta vista. Abre los enlaces de cada repuesto y carga el precio, el envío y el enlace de compra a mano.<//>` : null}
       ${ia.disponible && !ia.webSearch ? html`<${Aviso}>${ia.propia ? 'La IA conectada trabaja sin búsqueda web' : 'Esta vista no ofrece búsqueda web'}, así que no puede traer opciones con precios vigentes. Usa los enlaces de cada repuesto y carga los precios a mano.<//>` : null}
       ${(b.avisos || []).length ? html`<${Aviso}><ul style="margin:0">${b.avisos.map((a) => html`<li>${a}</li>`)}</ul><//>` : null}
-      <${Aviso} tono="info" icono="info">Los precios, las fotos y los enlaces que trae la IA son referenciales y cambian a diario. Antes de elegir, abre la tienda y confirma que la pieza sea nueva, el precio, la compatibilidad y el envío.${b.fecha ? ` Última búsqueda: ${fechaCorta(b.fecha)}.` : ''}<//>
+      <${Aviso} tono="info" icono="info">Los precios, las fotos y los enlaces que trae la IA son referenciales y cambian a diario. Antes de elegir, abre la tienda y confirma que la pieza sea original y nueva, el precio, la compatibilidad y el envío.${b.fecha ? ` Última búsqueda: ${fechaCorta(b.fecha)}.` : ''}<//>
     </section>
 
     ${!repuestos.length ? html`<div class="tarjeta vacio"><strong>No hay repuestos que cotizar</strong>Vuelve al paso 4 para identificar los repuestos o agregarlos a mano.</div>` : html`<div class="pila" style="gap:12px">
@@ -374,6 +374,8 @@ export function Paso5({ cot, bloqueado, Pie }) {
         </div>
       </details>
     </section>` : null}
+
+    ${alternasElegidas ? html`<${Aviso}>${alternasElegidas === 1 ? 'Un repuesto tiene' : `${alternasElegidas} repuestos tienen`} elegida una opción alterna (no original) de una búsqueda anterior. Si quieres solo originales, cámbiala por otra opción o búscala de nuevo.<//>` : null}
 
     ${repuestos.length ? html`<section class=${`tarjeta confirmar ${s.confirmada ? 'hecha' : ''}`}>
       <div style="min-width:0;flex:1">

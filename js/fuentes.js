@@ -263,7 +263,7 @@ export function enlacesRepuesto(rep, unidad = {}) {
 
   agregar('ebay-nuevo', 'eBay · nuevos', enlaceEbay({ consulta, tipo, envioGratis: false }), 'Nuevos en EE.UU., del más barato al más caro. Confirma que sea original.');
   agregar('ebay-nuevo-fs', 'eBay · nuevos con envío gratis', enlaceEbay({ consulta, tipo, envioGratis: true }), 'Nuevos en EE.UU. con envío gratis.');
-  agregar('amazon', 'Amazon', `https://www.amazon.com/s?k=${encodeURIComponent(consulta)}&i=automotive`, 'Nuevos; revisa si es original o alterno y quién lo vende.');
+  agregar('amazon', 'Amazon', `https://www.amazon.com/s?k=${encodeURIComponent(`${consulta} genuine OEM`)}&i=automotive`, 'Revisa que sea original de la marca y quién lo vende.');
   const frase = pn ? `"${pn}"` : texto;
   agregar('google-compras', 'Google Shopping', `https://www.google.com/search?tbm=shop&q=${encodeURIComponent(`${frase} new genuine OEM`)}`, 'Compara tiendas con precio y foto.');
   agregar('google', 'Google', google(`${frase} new genuine OEM`), 'Búsqueda abierta por si aparece otro proveedor.');

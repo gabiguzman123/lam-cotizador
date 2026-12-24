@@ -145,7 +145,7 @@ export function Paso7({ cot, bloqueado, Pie }) {
               <div class="doc-icono"><${Icono} n=${d.modo === 'comercial' ? 'doc' : 'escudo'} t=${19} /></div>
               <div style="min-width:0;flex:1">
                 <div class="renglon-titulo">${d.nombre}</div>
-                <div class="renglon-sub">${d.detalle}</div>
+                <div class="renglon-sub">${dd.detalle}</div>
               </div>
               <${Pill} tono=${d.modo === 'comercial' ? 'bien' : 'mal'} sinPunto>${d.uso}<//>
             </div>

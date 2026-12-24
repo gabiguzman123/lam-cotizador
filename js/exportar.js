@@ -10,8 +10,8 @@ import { urlSegura } from './plataforma.js';
 import { NOMBRE_TIPO } from './fuentes.js';
 
 export const DOCUMENTOS = [
-  { id: 'comercial', tipo: TIPO, modo: 'comercial', nombre: 'Cotización comercial', detalle: 'Repuestos nuevos', uso: 'Para el cliente' },
-  { id: 'interna', tipo: TIPO, modo: 'interna', nombre: 'Cotización interna', detalle: 'Repuestos nuevos · costos y proveedores', uso: 'Uso interno' },
+  { id: 'comercial', tipo: TIPO, modo: 'comercial', nombre: 'Cotización comercial', detalle: 'Repuestos originales nuevos', uso: 'Para el cliente' },
+  { id: 'interna', tipo: TIPO, modo: 'interna', nombre: 'Cotización interna', detalle: 'Repuestos originales nuevos · costos y proveedores', uso: 'Uso interno' },
 ];
 
 const LIBS = {
@@ -67,6 +67,9 @@ export function definirDocumento(cot, docId, aj) {
   const hoy = new Date();
   const validez = Number((cot.doc && cot.doc.validezDias) || aj.validezDias || 7);
   const numero = `${cot.numero}${interna ? '-I' : ''}`;
+  // Si alguna opción elegida no es original (cargada a mano o de una búsqueda anterior), el documento no lo afirma.
+  const conAlterno = r.lineas.some(({ linea }) => linea && /altern|aftermarket|no original|non[- ]?oem/i.test(linea.condicion || ''));
+  const detalle = conAlterno ? d.detalle.replace('originales nuevos', 'nuevos') : d.detalle;
 
   const columnas = interna
     ? [
@@ -152,7 +155,7 @@ export function definirDocumento(cot, docId, aj) {
     const sinVer = filas.filter((f) => !f.sinPrecio && !f.verificado).length;
     if (sinVer) notas.push(`${sinVer} precio${sinVer === 1 ? '' : 's'} sin verificar en el sitio del proveedor.`);
   } else {
-    notas.push('Repuestos nuevos cotizados con proveedores de Estados Unidos.');
+    notas.push(`Repuestos ${conAlterno ? 'nuevos' : 'originales nuevos'} cotizados con proveedores de Estados Unidos.`);
     notas.push(`Cotización válida por ${validez} día${validez === 1 ? '' : 's'}, hasta el ${fecha(sumaDias(hoy, validez))}.`);
     if (aj.condiciones) notas.push(aj.condiciones);
   }
@@ -172,9 +175,9 @@ export function definirDocumento(cot, docId, aj) {
 
   return {
     id: d.id, tipo, modo, interna,
-    titulo: `${d.nombre} · ${d.detalle}`,
+    titulo: `${d.nombre} · ${detalle}`,
     nombre: d.nombre,
-    detalle: d.detalle,
+    detalle,
     sello: interna ? 'USO INTERNO' : 'COTIZACIÓN',
     numero,
     moneda,

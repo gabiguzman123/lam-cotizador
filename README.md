@@ -2,7 +2,7 @@
 
 Sistema de cotización de repuestos nuevos en 7 pasos: registro de la unidad, VIN, fotos del
 daño, identificación de repuestos con códigos OEM, búsqueda de tres o más opciones de compra
-por repuesto en EE.UU. (foto, proveedor, precio, envío y enlace), selección manual y
+por repuesto en EE.UU., solo de piezas originales y nuevas (foto, proveedor, precio, envío y enlace), selección manual y
 confirmación, porcentaje de ganancia escrito a mano y costos extra, y documentos en PDF y
 Excel con membrete (versión interna con enlaces de compra y versión comercial para el cliente).
 La cotización se genera solo con las opciones elegidas y después de confirmarlas.

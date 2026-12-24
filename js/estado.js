@@ -130,6 +130,13 @@ export function ponerAlDia(cot) {
       if (l && l.origen === 'ia' && !l.verificado && !l.elegida) quitarEleccion(l);
     }
   }
+  // Solo se cotizan originales: las opciones alternas que quedaron guardadas dejan de ofrecerse.
+  // Si una ya estaba elegida se conserva, rotulada, para que la persona decida si la cambia.
+  for (const l of Object.values(q.lineas)) {
+    if (l && Array.isArray(l.ofertas) && l.ofertas.some((o) => o.tipo === 'alterno')) {
+      l.ofertas = l.ofertas.filter((o) => o.tipo !== 'alterno' || (l.precio > 0 && l.elegida === o.id));
+    }
+  }
   return cot;
 }
 

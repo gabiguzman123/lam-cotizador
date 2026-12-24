@@ -486,17 +486,15 @@ function promptOfertas(cot, piezas, conWeb, { ampliar = false, conocidas = {} } 
   }));
   return `Eres comprador de repuestos para una importadora. ${conWeb ? 'Usa la búsqueda web.' : 'No tienes búsqueda web en esta consulta: no puedes dar precios vigentes; devuelve listas de ofertas vacías.'}
 
-Busca opciones de compra vigentes de repuestos NUEVOS, en tiendas y vendedores ubicados en Estados Unidos. La importadora va a comparar las opciones de cada repuesto y elegir una, así que necesita varias y bien descritas.
+Busca opciones de compra vigentes de repuestos ORIGINALES NUEVOS, en tiendas y vendedores ubicados en Estados Unidos. La importadora va a comparar las opciones de cada repuesto y elegir una, así que necesita varias y bien descritas.
 
 SOLO NUEVOS. Nunca incluyas repuestos usados, de desarme (used, pre-owned, salvage, recycled), reacondicionados (refurbished, remanufactured), de exhibición (open box) ni "para repuesto". Si una publicación no deja claro que la pieza es nueva, descártala.
 
-QUÉ BUSCAR, EN ESTE ORDEN
-1) Original nuevo (genuino de fábrica, OEM) con el número de parte exacto o su supersesión: tienda oficial de la marca, concesionarios con tienda en línea y minoristas de piezas genuinas.
-2) Si no reúnes ${MIN_OPCIONES} opciones originales, completa con equivalentes NUEVOS de marca reconocida (con certificación CAPA o NSF cuando exista), marcados con "tipo":"alterno".
+SOLO ORIGINALES. Únicamente piezas genuinas de fábrica (OEM, de la marca del vehículo), con el número de parte exacto o su supersesión. Nunca incluyas piezas alternas: aftermarket, equivalentes, genéricas, réplicas ni "replacement" de otras marcas, aunque tengan certificación CAPA o NSF. Si una publicación no deja claro que la pieza es original, descártala. No completes la lista con alternos.
 
-DÓNDE BUSCAR: ${pistaFuentes(cot, 'nuevos')}, eBay (solo artículos en condición "New"), Amazon y otras tiendas de repuestos nuevos.
+DÓNDE BUSCAR: ${pistaFuentes(cot, 'nuevos')}, otros concesionarios de la marca con tienda en línea y minoristas de piezas genuinas. En eBay y Amazon, solo publicaciones en condición "New" que digan que la pieza es genuina de la marca.
 ${ampliar ? `
-AMPLÍA LA BÚSQUEDA: una búsqueda anterior dejó estos repuestos con menos de ${MIN_OPCIONES} opciones. Prueba con el nombre de la pieza más el año y el modelo, con los números alternos y en tiendas distintas de las de "ya_encontradas". No repitas esas publicaciones.
+AMPLÍA LA BÚSQUEDA: una búsqueda anterior dejó estos repuestos con menos de ${MIN_OPCIONES} opciones. Prueba con el nombre de la pieza más el año y el modelo, con los números alternos y en concesionarios y tiendas de piezas genuinas distintos de los de "ya_encontradas". No repitas esas publicaciones y sigue buscando solo originales nuevos.
 ` : ''}
 UNIDAD
 ${descripcionUnidad(cot, { paraWeb: true })}
@@ -511,7 +509,8 @@ REGLAS
 - "envio_usd": costo de envío dentro de EE. UU.; 0 si es gratis; null si el sitio lo calcula al pagar.
 - "url": dirección https exacta de la publicación o de la página del producto, tal como aparece en el resultado. No armes direcciones.
 - "imagen_url": dirección https directa de la foto del producto, solo si la viste en el resultado o en la página. Si no la viste, deja "". No inventes direcciones de imágenes.
-- Si de verdad no existen ${MIN_OPCIONES} opciones nuevas, devuelve las que haya y explica en "nota" qué se buscó.
+- "tipo": "original" si la publicación es de una pieza genuina de la marca. Si dudas de que lo sea, pon "alterno": esas se descartan.
+- Si de verdad no existen ${MIN_OPCIONES} opciones originales nuevas, devuelve las que haya y explica en "nota" qué se buscó. Es mejor entregar menos opciones que incluir una que no sea original.
 
 Responde solo con un objeto JSON, sin texto alrededor:
 {"repuestos":[{"id":"igual al recibido","nota":"","ofertas":[{"tienda":"Kia Parts Now","vendedor":"","titulo":"título de la publicación","tipo":"original","marca":"marca de la pieza","numero_parte":"número que muestra la publicación","precio_usd":120.5,"precio_lista_usd":null,"envio_usd":0,"envio_gratis":true,"condicion":"nuevo original","compatibilidad":"qué confirma que le queda","disponibilidad":"en stock","url":"https://...","imagen_url":"","nota":""}]}]}
@@ -865,6 +864,18 @@ const dato = (v, max) => { const t = txt(v, max); return SIN_DATO.test(t) ? '' :
 const USADO = /\b(usad[oa]s?|used|pre[- ]?owned|second[- ]?hand|salvage|recycled|desarme|refurbished|reacondicionad[oa]s?|remanufactur\w*|open[- ]?box|for parts|para repuestos?|grado [abc]|grade [abc])\b/i;
 const esUsada = (o) => USADO.test(`${o.condicion || ''} ${o.titulo || ''}`) && !/\b(not|no es|never|nunca) (used|usad[oa])\b/i.test(`${o.condicion || ''} ${o.titulo || ''}`);
 
+// Señales de que una publicación no es de un repuesto original (genuino de la marca).
+const ALTERNO = /\b(aftermarket|after[- ]market|non[- ]?oem|not (genuine|oem|original)|no (es )?original|altern[oa]s?|equivalentes?|equivalent|gen[eé]ric[oa]?s?|generic|r[eé]plicas?|capa[- ]?certified|certificad[oa] capa|nsf[- ]?certified)\b/i;
+// «Replacement» lo usan sobre todo las marcas alternas, pero también algún vendedor de piezas genuinas.
+const ALTERNO_SUAVE = /\b(oem? replacement|replacement for)\b/i;
+const GENUINA = /\b(genuine|genuin[oa]s?|original(es)? de f[aá]brica)\b/i;
+const NIEGA_ALTERNO = /\b(not|no es|no son|nunca|never)\s+(an?\s+)?(aftermarket|after[- ]market|generic|gen[eé]ric[oa]|r[eé]plica|altern[oa]|equivalente?)/i;
+function esAlterna(o) {
+  const t = `${o.condicion || ''} ${o.titulo || ''}`;
+  if (NIEGA_ALTERNO.test(t)) return false;
+  return ALTERNO.test(t) || (ALTERNO_SUAVE.test(t) && !GENUINA.test(t));
+}
+
 /** Los enlaces de Gemini pasan por un redireccionador de Google: sirven para abrir, no para identificar la tienda. */
 export const esPaseDeGoogle = (u) => /^https:\/\/vertexaisearch\.cloud\.google\.com\//i.test(String(u || ''));
 
@@ -895,7 +906,7 @@ function nuevaOferta(o) {
   let envio = numero(o.envio_usd);
   const gratis = o.envio_gratis === true || envio === 0;
   if (gratis) envio = 0;
-  const alterno = /altern|aftermarket|equivalent|gen[eé]ric|no original|non[- ]?oem/i.test(`${o.tipo || ''}`);
+  const alterno = /altern|aftermarket|equivalent|gen[eé]ric|no original|non[- ]?oem/i.test(`${o.tipo || ''}`) || esAlterna(o);
   const url = urlSegura(o.url);
   return {
     id: idCorto('of'),
@@ -936,7 +947,8 @@ function unirOfertas(previas, nuevas) {
 }
 
 /**
- * Busca opciones de compra de repuestos nuevos en EE. UU. para un conjunto de repuestos.
+ * Busca opciones de compra de repuestos originales nuevos en EE. UU. para un conjunto de repuestos.
+ * Las publicaciones de usados y de alternos (no originales) se descartan.
  * Si un repuesto queda con menos de MIN_OPCIONES, se hace una segunda búsqueda más amplia.
  * Cada grupo terminado se informa con `emitir({ tipo: 'progreso', cambios })`.
  * @returns {Promise<{porRepuesto: Object<string, {ofertas: Array, nota: string}>, fuentes: Array, avisos: string[]}>}
@@ -953,6 +965,7 @@ export async function buscarOfertas({ cot, repuestos, cap, emitir = () => {}, si
   let total = 0;
   let llamadas = 0;
   let usadas = 0;
+  let alternas = 0;
   const log = (msg) => emitir({ tipo: 'log', msg });
   const alEsperar = (seg) => log(avisoEspera(cap, seg));
   const consulta = async (prompt, opts) => {
@@ -968,7 +981,7 @@ export async function buscarOfertas({ cot, repuestos, cap, emitir = () => {}, si
     emitir({ tipo: 'progreso', hechos, total });
     await enParalelo(grupos, 2, async (grupo) => {
       const nombres = grupo.map((p) => p.nombreEs).join(', ');
-      log(`${ampliar ? 'Ampliando la búsqueda' : 'Buscando nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
+      log(`${ampliar ? 'Ampliando la búsqueda' : 'Buscando originales nuevos'}: ${grupo.map((p) => p.oem || p.nombreEs).join(', ')}`);
       const cambios = {};
       try {
         const conocidas = Object.fromEntries(grupo.map((p) => [p.id, ((porRepuesto[p.id] || {}).ofertas || []).map((o) => [o.plataforma, o.vendedor].filter(Boolean).join(' / ') || dominio(o.url)).filter(Boolean)]));
@@ -981,8 +994,10 @@ export async function buscarOfertas({ cot, repuestos, cap, emitir = () => {}, si
           const p = grupo.find((x) => x.id === String(it.id));
           if (!p) continue;
           const todas = (Array.isArray(it.ofertas) ? it.ofertas : []).slice(0, 8).map((o) => nuevaOferta(o)).filter((o) => o.url || o.precio !== null);
-          const nuevas = todas.filter((o) => !esUsada(o));
-          usadas += todas.length - nuevas.length;
+          const sinUsadas = todas.filter((o) => !esUsada(o));
+          usadas += todas.length - sinUsadas.length;
+          const nuevas = sinUsadas.filter((o) => o.tipo !== 'alterno');
+          alternas += sinUsadas.length - nuevas.length;
           for (const o of nuevas) {
             // La foto que el buscador encontró en la misma página de la publicación.
             if (!o.imagen && o.url && fotoDe.has(clavePagina(o.url))) o.imagen = fotoDe.get(clavePagina(o.url));
@@ -1012,7 +1027,8 @@ export async function buscarOfertas({ cot, repuestos, cap, emitir = () => {}, si
   if (cortos.length) await ronda(cortos, true);
 
   if (usadas) avisos.push(`Se descart${usadas === 1 ? 'ó 1 publicación' : `aron ${usadas} publicaciones`} de repuestos usados o reacondicionados: aquí solo se cotizan nuevos.`);
+  if (alternas) avisos.push(`Se descart${alternas === 1 ? 'ó 1 publicación' : `aron ${alternas} publicaciones`} de repuestos alternos (no originales): aquí solo se cotizan originales.`);
   const faltos = repuestos.filter((p) => porRepuesto[p.id] && conPrecio(porRepuesto[p.id].ofertas) < MIN_OPCIONES);
-  if (faltos.length) avisos.push(`${faltos.length} repuesto${faltos.length === 1 ? ' quedó' : 's quedaron'} con menos de ${MIN_OPCIONES} opciones con precio, incluso tras ampliar la búsqueda: ${faltos.slice(0, 6).map((p) => p.nombreEs).join(', ')}${faltos.length > 6 ? '…' : ''}. Usa «Buscar en» o carga una opción a mano.`);
+  if (faltos.length) avisos.push(`${faltos.length} repuesto${faltos.length === 1 ? ' quedó' : 's quedaron'} con menos de ${MIN_OPCIONES} opciones originales con precio, incluso tras ampliar la búsqueda: ${faltos.slice(0, 6).map((p) => p.nombreEs).join(', ')}${faltos.length > 6 ? '…' : ''}. Usa «Buscar en» o carga una opción a mano.`);
   return { porRepuesto, fuentes, avisos, llamadas };
 }
